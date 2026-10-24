@@ -14,9 +14,13 @@ The first run creates `data\degreepath.json` with empty accounts and conversatio
 
 Without configuration, the app clearly labels responses as **demo planning responses**, generated locally from the current sample progress. To enable AI responses, set `AI_API_KEY` in the server environment and restart. The prototype calls an OpenAI-compatible chat-completions endpoint. Optional settings are `AI_BASE_URL` (defaults to `https://api.openai.com/v1/chat/completions`) and `AI_MODEL` (defaults to `gpt-4o-mini`). Keep the key on the server; it is never sent to the browser.
 
-In PowerShell, configure a key for the current terminal and start the server with:
+For a straightforward OpenAI setup, use the default chat-completions URL, `https://api.openai.com/v1/chat/completions`, and model, `gpt-4o-mini`. Model availability and pricing can change, so check that your account has access and review current pricing before using it.
+
+In PowerShell, configure the endpoint, model, and key for the current terminal, then start the server:
 
 ```powershell
+$env:AI_BASE_URL = "https://api.openai.com/v1/chat/completions"
+$env:AI_MODEL = "gpt-4o-mini"
 $env:AI_API_KEY = "your-key"
 node server.mjs
 ```
