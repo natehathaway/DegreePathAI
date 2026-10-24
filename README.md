@@ -1,11 +1,11 @@
 # DegreePath AI
 
-A small, local-first senior-project prototype for exploring degree progress and planning questions. It uses **Node.js 20+**, plain browser JavaScript, and a JSON file for persistence; it has no package dependencies, database server, or paid-service requirement.
+A small, local-first senior-project prototype for exploring degree progress and planning questions. **Node.js 20+ is the application runtime and backend server**: `server.mjs` serves the browser app, exposes the authenticated API, checks course prerequisites, manages sessions, and persists data to a local JSON file. The frontend is plain browser HTML, CSS, and JavaScript. There are no npm dependencies, separate runtime, database server, or paid-service requirement.
 
 ## Run it
 
 1. Install Node.js 20 or newer.
-2. From the repository folder, run `node server.mjs`.
+2. From the repository folder, run `node server.mjs` to start the Node.js application server.
 3. Open [http://localhost:3000](http://localhost:3000), create a demo account, and try the course tracker and planner.
 
 The first run creates `data\degreepath.json` with empty accounts and conversations. Keep the server running to use the app. The data file is local and is excluded from Git. Set `PORT` to change the port.
