@@ -275,3 +275,89 @@ test("semester plans, manual checks, variable credits, repeatables, and extra co
   const savedPlan = await request("/api/plan", cookie);
   assert.deepEqual((await savedPlan.json()).plan, [{ name: "Fall 2026", courseIds: ["CSE397", "CSE450"] }]);
 });
+
+test("student data routes require authentication and reject cross-account access", async () => {
+  const owner = await register("Ownership Owner", "owner@example.test");
+  const other = await register("Ownership Other", "other@example.test");
+
+  const protectedRoutes = [
+    ["/api/dashboard", "GET"],
+    ["/api/courses", "POST"],
+    ["/api/plan", "GET"],
+    ["/api/plan", "POST"],
+    ["/api/manual-checks", "POST"],
+    ["/api/extra-coursework", "POST"],
+    ["/api/conversations", "GET"],
+  ];
+  for (const [pathname, method] of protectedRoutes) {
+    const response = await request(pathname, null, {
+      method,
+      body: method === "GET" ? undefined : "{}",
+    });
+    assert.equal(response.status, 401, `${method} ${pathname} should require authentication`);
+  }
+
+  const ownerCourse = await request("/api/courses", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({ courseId: "CSE397", completed: true, credits: 3, passFail: "pass" }),
+  });
+  assert.equal(ownerCourse.status, 200);
+
+  const ownerPlan = await request("/api/plan", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({ semesters: [{ name: "Fall 2026", courseIds: ["CSE397"] }] }),
+  });
+  assert.equal(ownerPlan.status, 200);
+
+  const ownerChecks = await request("/api/manual-checks", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({ checks: { "ge-placeholder-writing": true } }),
+  });
+  assert.equal(ownerChecks.status, 200);
+
+  const ownerExtra = await request("/api/extra-coursework", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      courses: [{ id: "owner-extra", title: "Owner university course", credits: 3 }],
+    }),
+  });
+  assert.equal(ownerExtra.status, 200);
+
+  const ownerConversation = await request("/api/conversations", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({ question: "Private owner question" }),
+  });
+  assert.equal(ownerConversation.status, 201);
+  const conversationId = (await ownerConversation.json()).conversation.id;
+
+  const otherDashboard = await request("/api/dashboard", other.cookie);
+  assert.equal(otherDashboard.status, 200);
+  const otherData = await otherDashboard.json();
+  assert.equal(otherData.summary.completedCredits, 0);
+  assert.equal(otherData.courses.find((course) => course.id === "CSE397").completed, false);
+  assert.deepEqual(otherData.plan, []);
+  assert.deepEqual(otherData.manualRequirementChecks, {});
+  assert.equal(otherData.extraCoursework, undefined);
+
+  const otherPlan = await request("/api/plan", other.cookie);
+  assert.equal(otherPlan.status, 200);
+  assert.deepEqual((await otherPlan.json()).plan, []);
+
+  const otherConversationList = await request("/api/conversations", other.cookie);
+  assert.equal(otherConversationList.status, 200);
+  assert.deepEqual((await otherConversationList.json()).conversations, []);
+
+  const otherConversationRead = await request(`/api/conversations/${conversationId}`, other.cookie);
+  assert.equal(otherConversationRead.status, 404);
+  const otherConversationDelete = await request(`/api/conversations/${conversationId}`, other.cookie, {
+    method: "DELETE",
+  });
+  assert.equal(otherConversationDelete.status, 404);
+
+  const ownerDashboard = await request("/api/dashboard", owner.cookie);
+  const ownerData = await ownerDashboard.json();
+  assert.equal(ownerData.summary.completedCredits, 6);
+  assert.equal(ownerData.courses.find((course) => course.id === "CSE397").completed, true);
+  assert.deepEqual(ownerData.plan, [{ name: "Fall 2026", courseIds: ["CSE397"] }]);
+  assert.equal(ownerData.manualRequirementChecks["ge-placeholder-writing"], true);
+});
