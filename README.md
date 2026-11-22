@@ -30,6 +30,7 @@ For each AI answer, the server sends the current question plus structured sample
 ## Prototype scope and important limitations
 
 - All courses, credits, prerequisites, and requirement groups shown are **fictional sample data**. They are not BYU–Idaho catalog information, current requirements, or academic approval. Do not use this prototype to make real enrollment or graduation decisions.
+- The prototype loads its degree structure from `data/catalogs/byui-computer-science-2026-2027.json`. The catalog year and source metadata are recorded, but remaining major, catalog, prerequisite, GE, and 120-credit details must be extracted and verified against the official BYU–Idaho Academic Catalog before they are presented as accurate requirements.
 - Accounts, hashed passwords, sessions, completed-course lists, and conversations persist in the local JSON file. Conversation and student data are scoped to the signed-in account by server-side ownership checks.
 - This is a single-process, local demo, not production authentication or storage. It lacks production-grade account recovery, rate limiting, deployment hardening, a managed database, and multi-instance coordination. Use HTTPS and replace these pieces before any public or real-student deployment.
 - AI output is explanatory only. The prototype's sample course prerequisites and requirement arithmetic are the source of truth for its demo progress; an LLM cannot alter them. AI may be inaccurate and must not be treated as an official advisor.

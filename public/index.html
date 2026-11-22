@@ -62,6 +62,25 @@
               </div>
             </div>
             <div id="courses-list" class="courses-list"></div>
+            <div class="section-heading course-heading">
+              <div>
+                <h2>General education checklist</h2>
+                <p class="section-note">Student-confirmed placeholders; not official 2026-2027 requirements.</p>
+              </div>
+            </div>
+            <div id="manual-list" class="courses-list"></div>
+            <div class="section-heading course-heading">
+              <div>
+                <h2>Upcoming semester plan</h2>
+                <p class="section-note">Planning only; does not mean enrollment or section availability.</p>
+              </div>
+            </div>
+            <div id="plan-list" class="courses-list"></div>
+            <form id="plan-form" class="question-form">
+              <label class="form-field">Semester name<input id="plan-semester" name="semester" maxlength="80" placeholder="Fall 2026" required></label>
+              <label class="form-field">Course IDs<input id="plan-courses" name="courseIds" maxlength="500" placeholder="CSE397, CSE398"></label>
+              <button class="button button-primary" type="submit">Save semester</button>
+            </form>
           </section>
 
           <section class="panel planner-panel">

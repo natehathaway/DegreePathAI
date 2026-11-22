@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "catalog": {
+    "programId": "computer-science",
+    "programName": "Computer Science",
+    "catalogYear": "2026-2027",
+    "verificationStatus": "unverified_pending_catalog_extraction",
+    "source": {
+      "name": "BYU–Idaho Academic Catalog",
+      "url": "https://www.byui.edu/catalog",
+      "retrievedAt": null,
+      "notes": "Catalog-year and source details require confirmation against the official catalog before presentation as verified degree requirements."
+    }
+  },
+  "courses": [
+    {
+      "id": "CSE 101",
+      "title": "Introduction to Computing",
+      "credits": 3,
+      "verificationStatus": "placeholder",
+      "prerequisiteCourseIds": [],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "MATH 101",
+      "title": "Mathematical Foundations",
+      "credits": 3,
+      "verificationStatus": "placeholder",
+      "prerequisiteCourseIds": [],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE 102",
+      "title": "Programming Fundamentals",
+      "credits": 3,
+      "verificationStatus": "placeholder",
+      "prerequisiteCourseIds": ["CSE 101"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE 201",
+      "title": "Software Design",
+      "credits": 3,
+      "verificationStatus": "placeholder",
+      "prerequisiteCourseIds": ["CSE 102"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE397",
+      "title": "Professional Career Project",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE398",
+      "title": "Internship",
+      "credits": { "minimum": 1, "maximum": 4 },
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE399R",
+      "title": "Product Development Project",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": { "maxAttempts": 3, "maxCountedCredits": 6 },
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE498R",
+      "title": "Internship II",
+      "credits": { "minimum": 1, "maximum": 4 },
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": { "maxAttempts": null, "maxCountedCredits": 4 },
+      "courseStatus": "active"
+    },
+    {
+      "id": "DS460",
+      "title": "Big Data Programming and Analytics",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE450",
+      "title": "Machine Learning",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE481",
+      "title": "Massively Parallel Computation",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE455",
+      "title": "Developing AI Systems",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE490R",
+      "title": "Special Topics",
+      "credits": 3,
+      "verificationStatus": "student_supplied_unverified",
+      "prerequisiteCourseIds": [],
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "foundation-placeholder",
+      "title": "Foundations placeholder",
+      "category": "Major",
+      "type": "all",
+      "courseIds": ["CSE 101", "MATH 101"],
+      "verificationStatus": "placeholder"
+    },
+    {
+      "id": "software-placeholder",
+      "title": "Software development placeholder",
+      "category": "Major",
+      "type": "all",
+      "courseIds": ["CSE 102", "CSE 201"],
+      "verificationStatus": "placeholder"
+    },
+    {
+      "id": "upper-elective-choice-placeholder",
+      "title": "Upper-division elective choice placeholder",
+      "category": "Major electives",
+      "type": "chooseOne",
+      "courseIds": ["DS460", "CSE450", "CSE481", "CSE455", "CSE490R"],
+      "verificationStatus": "placeholder"
+    },
+    {
+      "id": "experiential-option-a-placeholder",
+      "title": "Experiential option A",
+      "category": "Experiential learning",
+      "type": "atLeastCredits",
+      "courseIds": ["CSE398", "CSE397", "CSE399R", "CSE498R"],
+      "minimumCredits": 3,
+      "countableCourseIdCaps": {
+        "CSE398": 3,
+        "CSE399R": 6,
+        "CSE498R": 4
+      },
+      "verificationStatus": "student_supplied_unverified"
+    },
+    {
+      "id": "ge-manual-placeholder",
+      "title": "General education manual checklist",
+      "category": "General Education",
+      "type": "manualChecklist",
+      "items": [
+        { "id": "ge-placeholder-writing", "label": "Writing category — confirm official 2026-2027 requirement", "credits": null },
+        { "id": "ge-placeholder-quantitative", "label": "Quantitative category — confirm official 2026-2027 requirement", "credits": null },
+        { "id": "ge-placeholder-natural-sciences", "label": "Natural sciences category — confirm official 2026-2027 requirement", "credits": null },
+        { "id": "ge-placeholder-humanities", "label": "Humanities category — confirm official 2026-2027 requirement", "credits": null },
+        { "id": "ge-placeholder-social-sciences", "label": "Social sciences category — confirm official 2026-2027 requirement", "credits": null }
+      ],
+      "verificationStatus": "placeholder"
+    }
+  ],
+  "graduationCreditPolicy": {
+    "minimumCredits": 120,
+    "minimumCreditsVerificationStatus": "confirm_against_selected_catalog",
+    "repeatedCoursesCountOnce": true,
+    "extraEligibleCourseworkMayCount": true,
+    "geCreditsMayCount": true,
+    "studentConfirmationRequiredForUnlistedCourseEligibility": true
+  }
+}

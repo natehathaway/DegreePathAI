@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -9,16 +10,36 @@ const scrypt = promisify(scryptCallback);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const cookieName = "degreepath_session";
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
-const requirements = [
-  { id: "foundations", title: "Foundations (fictional)", courseIds: ["CSE 101", "MATH 101"] },
-  { id: "software", title: "Software development (fictional)", courseIds: ["CSE 102", "CSE 201"] },
-];
-const courses = [
-  { id: "CSE 101", title: "Introduction to Computing", credits: 3, requirementId: "foundations", prerequisites: [] },
-  { id: "MATH 101", title: "Mathematical Foundations", credits: 3, requirementId: "foundations", prerequisites: [] },
-  { id: "CSE 102", title: "Programming Fundamentals", credits: 3, requirementId: "software", prerequisites: ["CSE 101"] },
-  { id: "CSE 201", title: "Software Design", credits: 3, requirementId: "software", prerequisites: ["CSE 102"] },
-];
+const catalogPath = path.join(root, "data", "catalogs", "byui-computer-science-2026-2027.json");
+
+export function loadCatalog(filePath = catalogPath) {
+  const catalog = JSON.parse(readFileSync(filePath, "utf8"));
+  if (!catalog.catalog || catalog.catalog.catalogYear !== "2026-2027") {
+    throw new Error("Degree catalog metadata is missing or has an unsupported catalog year.");
+  }
+  if (!Array.isArray(catalog.courses) || !Array.isArray(catalog.requirements)) {
+    throw new Error("Degree catalog must contain courses and requirements arrays.");
+  }
+  const courseIds = catalog.courses.map((course) => course.id);
+  if (new Set(courseIds).size !== courseIds.length) {
+    throw new Error("Degree catalog contains duplicate course IDs.");
+  }
+  const courseIdSet = new Set(courseIds);
+  for (const course of catalog.courses) {
+    for (const prerequisiteId of course.prerequisiteCourseIds ?? []) {
+      if (!courseIdSet.has(prerequisiteId)) throw new Error(`Unknown prerequisite course: ${prerequisiteId}`);
+    }
+  }
+  for (const requirement of catalog.requirements) {
+    for (const courseId of requirement.courseIds ?? []) {
+      if (!courseIdSet.has(courseId)) throw new Error(`Requirement ${requirement.id} references unknown course ${courseId}`);
+    }
+  }
+  return catalog;
+}
+
+let catalog = loadCatalog();
+const { courses, requirements } = catalog;
 
 class AppError extends Error {
   constructor(status, message) {
@@ -132,40 +153,138 @@ function sendJson(response, status, value, headers = {}) {
   response.end(JSON.stringify(value));
 }
 
+function courseCountedCredits(course, record) {
+  if (record?.passFail === "fail") return 0;
+  if (typeof course.credits === "number") {
+    return Number(record?.credits ?? course.credits);
+  }
+  const minimum = course.credits?.minimum ?? 0;
+  const maximum = course.credits?.maximum ?? minimum;
+  const requested = Number(record?.credits ?? minimum);
+  if (!Number.isFinite(requested)) return minimum;
+  return Math.min(maximum, Math.max(minimum, requested));
+}
+
+export function calculateUniqueCreditTotal(user, degreeCatalog = catalog) {
+  const records = new Map((user.courseRecords ?? []).map((record) => [record.courseId, record]));
+  let total = 0;
+  for (const course of degreeCatalog.courses) {
+    if (!(user.completedCourseIds ?? []).includes(course.id)) continue;
+    const record = records.get(course.id);
+    let credits = courseCountedCredits(course, record);
+    if (course.repeatable?.maxCountedCredits != null) {
+      credits = Math.min(credits, course.repeatable.maxCountedCredits);
+    }
+    total += credits;
+  }
+  for (const course of user.extraCoursework ?? []) {
+    if (course.creditEligibility !== "student_confirmed") continue;
+    if (!Number.isFinite(Number(course.credits))) continue;
+    total += Number(course.credits);
+  }
+  return total;
+}
+
+export function evaluateRequirement(requirement, completed, records, manualChecks) {
+  const courseIds = requirement.courseIds ?? [];
+  const completedIds = courseIds.filter((courseId) => completed.has(courseId));
+  let completedCount = 0;
+  let countedCredits = 0;
+  let complete = false;
+
+  if (requirement.type === "all") {
+    completedCount = completedIds.length;
+    complete = courseIds.length > 0 && completedCount === courseIds.length;
+  } else if (requirement.type === "chooseOne" || requirement.type === "chooseN") {
+    const needed = requirement.choose ?? (requirement.type === "chooseOne" ? 1 : 0);
+    completedCount = completedIds.length;
+    complete = completedCount >= needed;
+  } else if (requirement.type === "atLeastCredits") {
+    for (const courseId of courseIds) {
+      if (!completed.has(courseId)) continue;
+      const course = courses.find((item) => item.id === courseId);
+      if (!course) continue;
+      const record = records.get(courseId);
+      let credits = courseCountedCredits(course, record);
+      const cap = requirement.countableCourseIdCaps?.[courseId];
+      if (cap != null) credits = Math.min(credits, cap);
+      countedCredits += credits;
+    }
+    countedCredits = Number(countedCredits.toFixed(2));
+    completedCount = countedCredits;
+    complete = countedCredits >= (requirement.minimumCredits ?? 0);
+  } else if (requirement.type === "manualChecklist") {
+    const items = requirement.items ?? [];
+    completedCount = items.filter((item) => manualChecks[item.id] === true).length;
+    complete = items.length > 0 && completedCount === items.length;
+  } else {
+    completedCount = completedIds.length;
+    complete = courseIds.length > 0 && completedCount === courseIds.length;
+  }
+
+  const unmetPrerequisites = [];
+  for (const courseId of courseIds) {
+    if (completed.has(courseId)) continue;
+    const course = courses.find((item) => item.id === courseId);
+    for (const prerequisiteId of course?.prerequisiteCourseIds ?? []) {
+      if (!completed.has(prerequisiteId)) unmetPrerequisites.push(prerequisiteId);
+    }
+  }
+  const totalCount = requirement.type === "atLeastCredits"
+    ? requirement.minimumCredits
+    : requirement.type === "manualChecklist"
+      ? (requirement.items ?? []).length
+      : (requirement.choose ?? courseIds.length);
+
+  return {
+    ...requirement,
+    completedCount,
+    countedCredits,
+    totalCount,
+    complete,
+    status: complete ? "complete" : unmetPrerequisites.length ? "blocked" : "incomplete",
+    unmetPrerequisites: [...new Set(unmetPrerequisites)],
+  };
+}
+
 function dashboardFor(user) {
-  const completed = new Set(user.completedCourseIds);
-  const courseList = courses.map((course) => ({
-    ...course,
-    completed: completed.has(course.id),
-    canComplete: course.prerequisites.every((id) => completed.has(id)),
-  }));
-  const requirementList = requirements.map((requirement) => {
-    const completeCount = requirement.courseIds.filter((id) => completed.has(id)).length;
+  const records = new Map((user.courseRecords ?? []).map((record) => [record.courseId, record]));
+  const completed = new Set((user.completedCourseIds ?? []).filter((courseId) => records.get(courseId)?.passFail !== "fail"));
+  const courseList = courses.map((course) => {
+    const record = records.get(course.id);
     return {
-      ...requirement,
-      completedCount: completeCount,
-      totalCount: requirement.courseIds.length,
-      complete: completeCount === requirement.courseIds.length,
+      ...course,
+      prerequisites: course.prerequisiteCourseIds ?? [],
+      completed: completed.has(course.id),
+      canComplete: (course.prerequisiteCourseIds ?? []).every((id) => completed.has(id)),
+      recordedCredits: typeof course.credits === "number" ? course.credits : record?.credits ?? null,
+      passFail: record?.passFail ?? "pass",
     };
   });
-  const completedCredits = courseList.filter((course) => course.completed).reduce((total, course) => total + course.credits, 0);
-  const totalCredits = courses.reduce((total, course) => total + course.credits, 0);
+  const manualChecks = user.manualRequirementChecks ?? {};
+  const requirementList = requirements.map((requirement) => evaluateRequirement(requirement, completed, records, manualChecks));
+  const countedCourseCredits = calculateUniqueCreditTotal(user, catalog);
+  const minimumCredits = catalog.graduationCreditPolicy?.minimumCredits ?? 120;
   return {
     courses: courseList,
     requirements: requirementList,
+    catalog: catalog.catalog,
+    graduationCreditPolicy: catalog.graduationCreditPolicy,
+    manualRequirementChecks: manualChecks,
+    plan: user.plan ?? [],
     summary: {
-      completedCredits,
-      totalCredits,
-      progressPercent: Math.round((completedCredits / totalCredits) * 100),
+      completedCredits: countedCourseCredits,
+      totalCredits: minimumCredits,
+      progressPercent: Math.min(100, Math.round((countedCourseCredits / minimumCredits) * 100)),
     },
-    dataNotice: "Fictional sample data only — not BYU–Idaho catalog or advising information.",
+    dataNotice: "2026-2027 course data is pending official catalog extraction and verification.",
   };
 }
 
 function localAnswer(question, context) {
   const remaining = context.courses.filter((course) => !course.completed);
   const nextAvailable = remaining.find((course) => course.prerequisites.every((id) => context.completedCourseIds.includes(id)));
-  const progress = `${context.summary.completedCredits} of ${context.summary.totalCredits} fictional sample credits`;
+  const progress = `${context.summary.completedCredits} of ${context.summary.totalCredits} catalog-credit policy credits`;
   const nextStep = nextAvailable
     ? ` The next sample course without an unmet prerequisite is ${nextAvailable.id}: ${nextAvailable.title}.`
     : " All courses in this fictional sample set are complete.";
@@ -268,7 +387,18 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
           const token = randomBytes(32).toString("base64url");
           const user = await store.mutate((database) => {
             if (database.users.some((record) => record.email === email)) throw new AppError(409, "An account with that email already exists.");
-            const newUser = { id: randomUUID(), name, email, salt: salt.toString("hex"), passwordHash: passwordHash.toString("hex"), completedCourseIds: [] };
+            const newUser = {
+              id: randomUUID(),
+              name,
+              email,
+              salt: salt.toString("hex"),
+              passwordHash: passwordHash.toString("hex"),
+              completedCourseIds: [],
+              courseRecords: [],
+              manualRequirementChecks: {},
+              extraCoursework: [],
+              plan: [],
+            };
             database.users.push(newUser);
             database.sessions.push({ token, userId: newUser.id, expiresAt: Date.now() + sessionLifetimeMs });
             return safeUser(newUser);
@@ -315,18 +445,139 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
           const body = await readBody(request);
           const course = courses.find((item) => item.id === body.courseId);
           if (!course || typeof body.completed !== "boolean") throw new AppError(400, "Choose a valid course and completion status.");
+          const passFail = body.passFail === "fail" ? "fail" : "pass";
+          let recordedCredits = null;
+          if (typeof course.credits === "object") {
+            const minimum = course.credits.minimum;
+            const maximum = course.credits.maximum;
+            recordedCredits = Number(body.credits);
+            if (!body.completed && recordedCredits === null) recordedCredits = null;
+            if (body.completed && (!Number.isFinite(recordedCredits) || recordedCredits < minimum || recordedCredits > maximum)) {
+              throw new AppError(400, `${course.id} requires ${minimum}-${maximum} recorded credits.`);
+            }
+          } else if (body.credits != null) {
+            recordedCredits = Number(body.credits);
+            if (!Number.isFinite(recordedCredits) || recordedCredits <= 0) throw new AppError(400, "Recorded credits must be a positive number.");
+          }
           await store.mutate((database) => {
             const currentUser = database.users.find((record) => record.id === user.id);
+            currentUser.completedCourseIds ??= [];
+            currentUser.courseRecords ??= [];
             const completed = new Set(currentUser.completedCourseIds);
             if (body.completed) {
-              if (!course.prerequisites.every((id) => completed.has(id))) throw new AppError(409, "Complete the sample prerequisites first.");
-              completed.add(course.id);
+              if (passFail === "pass") {
+                if (course.repeatable?.maxAttempts != null) {
+                  const existingAttempt = currentUser.courseRecords.find((record) => record.courseId === course.id);
+                  const attemptCount = existingAttempt?.attempts ?? 0;
+                  if (attemptCount >= course.repeatable.maxAttempts) throw new AppError(409, `${course.id} has reached its maximum attempt count.`);
+                }
+                completed.add(course.id);
+              } else {
+                completed.delete(course.id);
+              }
+              const existingRecord = currentUser.courseRecords.find((record) => record.courseId === course.id);
+              const attemptNumber = passFail === "pass"
+                ? (existingRecord?.attempts ?? 0) + 1
+                : (existingRecord?.attempts ?? 0);
+              let nextCredits = recordedCredits ?? (typeof course.credits === "number" ? course.credits : null);
+              if (course.id === "CSE399R" && course.repeatable?.maxCountedCredits != null) {
+                nextCredits = Math.min(attemptNumber * (typeof course.credits === "number" ? course.credits : 0), course.repeatable.maxCountedCredits);
+              }
+              const nextRecord = {
+                courseId: course.id,
+                credits: nextCredits,
+                passFail,
+                attempts: attemptNumber,
+                creditEligibility: "catalog_pending_verification",
+                prerequisiteInputs: course.prerequisiteInputs ?? [],
+              };
+              currentUser.courseRecords = currentUser.courseRecords.filter((record) => record.courseId !== course.id);
+              currentUser.courseRecords.push(nextRecord);
             } else {
-              const dependent = courses.find((item) => completed.has(item.id) && item.prerequisites.includes(course.id));
-              if (dependent) throw new AppError(409, `Complete or remove ${dependent.id} before unmarking this prerequisite.`);
               completed.delete(course.id);
+              currentUser.courseRecords = currentUser.courseRecords.filter((record) => record.courseId !== course.id);
             }
             currentUser.completedCourseIds = [...completed];
+          });
+          const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
+          sendJson(response, 200, dashboardFor(currentUser));
+          return;
+        }
+        if (pathname === "/api/plan" && request.method === "GET") {
+          const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
+          sendJson(response, 200, { plan: currentUser.plan ?? [], catalogNotice: catalog.catalog });
+          return;
+        }
+        if (pathname === "/api/plan" && request.method === "POST") {
+          const body = await readBody(request);
+          if (!Array.isArray(body.semesters)) throw new AppError(400, "Plan must contain a semesters array.");
+          if (body.semesters.length > 16) throw new AppError(400, "A plan cannot contain more than 16 semesters.");
+          const normalized = [];
+          for (const semester of body.semesters) {
+            if (!semester || typeof semester.name !== "string" || semester.name.trim().length === 0 || semester.name.length > 80) {
+              throw new AppError(400, "Each semester requires a name of 1–80 characters.");
+            }
+            if (!Array.isArray(semester.courseIds) || semester.courseIds.length > 30) {
+              throw new AppError(400, "Each semester must contain a courseIds array of at most 30 courses.");
+            }
+            const courseIds = [];
+            for (const courseId of semester.courseIds) {
+              if (!courses.some((course) => course.id === courseId)) throw new AppError(400, `Unknown course in plan: ${courseId}`);
+              if (!courseIds.includes(courseId)) courseIds.push(courseId);
+            }
+            normalized.push({ name: semester.name.trim(), courseIds });
+          }
+          await store.mutate((database) => {
+            const currentUser = database.users.find((record) => record.id === user.id);
+            currentUser.plan = normalized;
+          });
+          sendJson(response, 200, { plan: normalized });
+          return;
+        }
+        if (pathname === "/api/manual-checks" && request.method === "POST") {
+          const body = await readBody(request);
+          if (!body.checks || typeof body.checks !== "object" || Array.isArray(body.checks)) {
+            throw new AppError(400, "Manual checks must be an object.");
+          }
+          const allowedIds = new Set(requirements.flatMap((requirement) =>
+            (requirement.items ?? []).map((item) => item.id),
+          ));
+          for (const [checkId, checked] of Object.entries(body.checks)) {
+            if (!allowedIds.has(checkId) || typeof checked !== "boolean") {
+              throw new AppError(400, "Manual check is unknown or has an invalid value.");
+            }
+          }
+          await store.mutate((database) => {
+            const currentUser = database.users.find((record) => record.id === user.id);
+            currentUser.manualRequirementChecks = body.checks;
+          });
+          const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
+          sendJson(response, 200, dashboardFor(currentUser));
+          return;
+        }
+        if (pathname === "/api/extra-coursework" && request.method === "POST") {
+          const body = await readBody(request);
+          if (!Array.isArray(body.courses) || body.courses.length > 100) {
+            throw new AppError(400, "Extra coursework must be an array of at most 100 entries.");
+          }
+          const normalized = body.courses.map((course) => {
+            if (!course || typeof course.title !== "string" || course.title.trim().length === 0 || course.title.length > 120) {
+              throw new AppError(400, "Each extra course requires a title of 1–120 characters.");
+            }
+            const credits = Number(course.credits);
+            if (!Number.isFinite(credits) || credits <= 0 || credits > 20) {
+              throw new AppError(400, "Extra-course credits must be greater than zero and at most 20.");
+            }
+            return {
+              id: typeof course.id === "string" && course.id.trim() ? course.id.trim().slice(0, 100) : randomUUID(),
+              title: course.title.trim(),
+              credits,
+              creditEligibility: "student_confirmed",
+            };
+          });
+          await store.mutate((database) => {
+            const currentUser = database.users.find((record) => record.id === user.id);
+            currentUser.extraCoursework = normalized;
           });
           const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
           sendJson(response, 200, dashboardFor(currentUser));

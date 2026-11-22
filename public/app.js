@@ -17,6 +17,9 @@ const questionForm = document.querySelector("#question-form");
 const questionInput = document.querySelector("#question-input");
 const chatEmpty = document.querySelector("#chat-empty");
 const sendButton = document.querySelector("#send-button");
+const manualList = document.querySelector("#manual-list");
+const planList = document.querySelector("#plan-list");
+const planForm = document.querySelector("#plan-form");
 let authMode = "register";
 let activeConversationId = null;
 
@@ -63,13 +66,16 @@ async function loadDashboard() {
   accountName.textContent = data.user.name;
   summaryCard.replaceChildren();
   summaryCard.append(element("span", "", `${data.summary.progressPercent}%`));
-  summaryCard.append(document.createTextNode(` · ${data.summary.completedCredits}/${data.summary.totalCredits} sample credits`));
+  summaryCard.append(document.createTextNode(` · ${data.summary.completedCredits}/${data.summary.totalCredits} counted credits`));
 
   requirementsList.replaceChildren(...data.requirements.map((requirement) => {
     const card = element("div", "requirement-card");
     const top = element("div", "requirement-top");
     top.append(element("span", "requirement-name", requirement.title));
-    top.append(element("span", "requirement-count", `${requirement.completedCount}/${requirement.totalCount}`));
+    const countText = requirement.type === "atLeastCredits"
+      ? `${requirement.completedCount}/${requirement.totalCount} credits`
+      : `${requirement.completedCount}/${requirement.totalCount}`;
+    top.append(element("span", "requirement-count", `${requirement.status} · ${countText}`));
     const track = element("div", "progress-track");
     const fill = element("div", "progress-fill");
     fill.style.width = `${Math.round((requirement.completedCount / requirement.totalCount) * 100)}%`;
@@ -84,27 +90,79 @@ async function loadDashboard() {
     const title = element("div");
     title.append(element("span", "course-id", course.id), element("span", "course-title", course.title));
     titleRow.append(title);
-    const meta = element("div", "course-meta", `${course.credits} fictional credits · ${course.prerequisites.length ? `Prerequisites: ${course.prerequisites.join(", ")}` : "No sample prerequisites"} · ${course.requirementId}`);
+    const creditText = typeof course.credits === "number"
+      ? `${course.credits} credits`
+      : `${course.credits.minimum}-${course.credits.maximum} variable credits`;
+    const meta = element("div", "course-meta", `${creditText} · ${course.prerequisites.length ? `Prerequisites: ${course.prerequisites.join(", ")}` : "No catalog prerequisites listed"} · ${course.verificationStatus}`);
     const action = element("button", "button course-action", course.completed ? "Mark incomplete" : "Mark complete");
     action.classList.add(course.completed ? "button-secondary" : "button-primary");
     action.type = "button";
-    action.disabled = !course.completed && !course.canComplete;
-    action.title = action.disabled ? "Complete sample prerequisites first." : "";
+    action.disabled = false;
+    action.title = course.completed
+      ? ""
+      : course.canComplete
+        ? "Prerequisites are met for future planning."
+        : "Historical completion can be recorded; prerequisite status remains for planning.";
+    let creditsInput = null;
+    if (typeof course.credits === "object") {
+      creditsInput = element("input", "", "");
+      creditsInput.type = "number";
+      creditsInput.min = String(course.credits.minimum);
+      creditsInput.max = String(course.credits.maximum);
+      creditsInput.step = "1";
+      creditsInput.value = String(course.recordedCredits ?? course.credits.minimum);
+      creditsInput.setAttribute("aria-label", `${course.id} counted credits`);
+      creditsInput.style.cssText = "margin-top:10px;display:block;width:110px;border:1px solid #c9d5df;border-radius:7px;padding:8px;";
+    }
+    const passFail = element("select");
+    passFail.setAttribute("aria-label", `${course.id} grade result`);
+    passFail.style.cssText = "margin-top:10px;margin-right:8px;border:1px solid #c9d5df;border-radius:7px;padding:8px;";
+    passFail.append(element("option", "", "Pass"), element("option", "", "Fail"));
+    passFail.options[0].value = "pass";
+    passFail.options[1].value = "fail";
+    passFail.value = course.passFail || "pass";
     action.addEventListener("click", async () => {
       action.disabled = true;
       try {
+        const body = { courseId: course.id, completed: !course.completed, passFail: passFail.value };
+        if (creditsInput) body.credits = Number(creditsInput.value);
         await api("/api/courses", {
           method: "POST",
-          body: JSON.stringify({ courseId: course.id, completed: !course.completed }),
+          body: JSON.stringify(body),
         });
         await loadDashboard();
       } catch (error) {
         showNotice(error.message);
       }
     });
-    card.append(titleRow, meta, action);
+    card.append(titleRow, meta);
+    if (!course.completed) card.append(passFail);
+    if (!course.completed && creditsInput) card.append(creditsInput);
+    card.append(action);
     return card;
   }));
+  manualList.replaceChildren(...data.requirements
+    .filter((requirement) => requirement.type === "manualChecklist")
+    .flatMap((requirement) => (requirement.items ?? []).map((item) => {
+      const row = element("label", "course-card");
+      const checkbox = element("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(data.manualRequirementChecks[item.id]);
+      checkbox.addEventListener("change", async () => {
+        const checks = { ...data.manualRequirementChecks, [item.id]: checkbox.checked };
+        try {
+          const updated = await api("/api/manual-checks", { method: "POST", body: JSON.stringify({ checks }) });
+          await loadDashboard();
+        } catch (error) {
+          checkbox.checked = !checkbox.checked;
+          showNotice(error.message);
+        }
+      });
+      row.append(checkbox, document.createTextNode(` ${item.label}`));
+      return [row];
+    }))
+  );
+  await loadPlan();
 }
 
 function renderConversationList(conversations) {
@@ -170,6 +228,24 @@ async function openConversation(id) {
   }
 }
 
+let planCache = [];
+
+async function loadPlan() {
+  const data = await api("/api/plan");
+  planCache = data.plan ?? [];
+  planList.replaceChildren(...planCache.map((semester) => {
+    const card = element("article", "course-card");
+    card.append(element("div", "course-title", semester.name));
+    card.append(element("div", "course-meta", semester.courseIds.length
+      ? semester.courseIds.join(", ")
+      : "No courses entered"));
+    return card;
+  }));
+  if (!planCache.length) {
+    planList.append(element("div", "course-card course-meta", "No semester plan saved."));
+  }
+}
+
 async function loadApp() {
   authPanel.classList.add("hidden");
   appPanel.classList.remove("hidden");
@@ -206,6 +282,28 @@ logoutButton.addEventListener("click", async () => {
   try {
     await api("/api/auth/logout", { method: "POST", body: "{}" });
     showAuth("login");
+  } catch (error) {
+    showNotice(error.message);
+  }
+});
+
+planForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const semesterName = document.querySelector("#plan-semester").value.trim();
+  const rawCourseIds = document.querySelector("#plan-courses").value;
+  const courseIds = rawCourseIds
+    .split(",")
+    .map((courseId) => courseId.trim())
+    .filter(Boolean);
+  const semesters = [...planCache];
+  const existingIndex = semesters.findIndex((semester) => semester.name.toLowerCase() === semesterName.toLowerCase());
+  if (existingIndex >= 0) semesters[existingIndex] = { name: semesterName, courseIds };
+  else semesters.push({ name: semesterName, courseIds });
+  try {
+    await api("/api/plan", { method: "POST", body: JSON.stringify({ semesters }) });
+    document.querySelector("#plan-semester").value = "";
+    document.querySelector("#plan-courses").value = "";
+    await loadPlan();
   } catch (error) {
     showNotice(error.message);
   }
