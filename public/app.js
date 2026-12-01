@@ -9,6 +9,7 @@ const notice = document.querySelector("#notice");
 const logoutButton = document.querySelector("#logout-button");
 const accountName = document.querySelector("#account-name");
 const requirementsList = document.querySelector("#requirements-list");
+const catalogStatus = document.querySelector("#catalog-status");
 const coursesList = document.querySelector("#courses-list");
 const summaryCard = document.querySelector("#summary-card");
 const conversationList = document.querySelector("#conversation-list");
@@ -68,20 +69,33 @@ async function loadDashboard() {
   summaryCard.append(element("span", "", `${data.summary.progressPercent}%`));
   summaryCard.append(document.createTextNode(` · ${data.summary.completedCredits}/${data.summary.totalCredits} counted credits`));
 
-  requirementsList.replaceChildren(...data.requirements.map((requirement) => {
-    const card = element("div", "requirement-card");
-    const top = element("div", "requirement-top");
-    top.append(element("span", "requirement-name", requirement.title));
-    const countText = requirement.type === "atLeastCredits"
-      ? `${requirement.completedCount}/${requirement.totalCount} credits`
-      : `${requirement.completedCount}/${requirement.totalCount}`;
-    top.append(element("span", "requirement-count", `${requirement.status} · ${countText}`));
-    const track = element("div", "progress-track");
-    const fill = element("div", "progress-fill");
-    fill.style.width = `${Math.round((requirement.completedCount / requirement.totalCount) * 100)}%`;
-    track.append(fill);
-    card.append(top, track);
-    return card;
+  catalogStatus.textContent = `Catalog year ${data.catalog.catalogYear} · ${
+    data.catalog.verificationStatus === "unverified_pending_catalog_extraction"
+      ? "verification pending against the official catalog"
+      : data.catalog.verificationStatus
+  }`;
+  requirementsList.replaceChildren(...data.requirementsByCategory.flatMap((group) => {
+    const heading = element("h3", "requirement-category-title", group.category);
+    const cards = group.requirements.map((requirement) => {
+      const card = element("div", "requirement-card");
+      const top = element("div", "requirement-top");
+      top.append(element("span", "requirement-name", requirement.title));
+      const unit = requirement.type === "atLeastCredits" ? " credits" : "";
+      top.append(element("span", "requirement-count", `${requirement.status} · ${requirement.completedCount}/${requirement.totalCount}${unit}`));
+      const track = element("div", "progress-track");
+      const fill = element("div", "progress-fill");
+      const percent = requirement.totalCount
+        ? Math.min(100, Math.round((requirement.completedCount / requirement.totalCount) * 100))
+        : 0;
+      fill.style.width = `${percent}%`;
+      track.append(fill);
+      card.append(top, track);
+      if (requirement.status === "blocked" && requirement.unmetPrerequisites.length) {
+        card.append(element("p", "requirement-blocker", `Unmet prerequisites: ${requirement.unmetPrerequisites.join(", ")}`));
+      }
+      return card;
+    });
+    return [heading, ...cards];
   }));
 
   coursesList.replaceChildren(...data.courses.map((course) => {

@@ -68,12 +68,119 @@ test("course completion follows sample prerequisites and persists progress", asy
   assert.equal(data.summary.totalCredits, 120);
   assert.equal(data.requirements.find((item) => item.id === "software-placeholder").complete, true);
   assert.equal(data.requirements.find((item) => item.id === "software-placeholder").completedCount, 2);
+  assert.ok(data.requirementsByCategory.some((group) => group.category === "Major"));
+  assert.equal(data.catalog.catalogYear, "2026-2027");
   const reloadedStore = createStore(path.join(directory, "degreepath.json"));
   await reloadedStore.init();
   assert.deepEqual(
     reloadedStore.read((database) => database.users.find((user) => user.email === "ada@example.test").completedCourseIds),
     ["CSE 101", "CSE 102", "CSE 201"],
   );
+});
+
+test("requirement status covers every rule type, prerequisites, and pass/fail", () => {
+  const degreeCatalog = {
+    courses: [
+      { id: "PRE", credits: 3, prerequisiteCourseIds: [] },
+      { id: "A", credits: 3, prerequisiteCourseIds: ["PRE"] },
+      { id: "B", credits: 3, prerequisiteCourseIds: [] },
+    ],
+  };
+  const requirement = (id, type, courseIds, additional = {}) => ({
+    id,
+    title: id,
+    category: "Major",
+    type,
+    courseIds,
+    ...additional,
+  });
+  const rules = [
+    { type: "all", courseIds: ["A", "B"] },
+    { type: "chooseOne", courseIds: ["A"] },
+    { type: "chooseN", courseIds: ["A", "B"], choose: 2 },
+    { type: "atLeastCredits", courseIds: ["A", "B"], minimumCredits: 6 },
+    { type: "manualChecklist", courseIds: [], items: [{ id: "first" }, { id: "second" }] },
+  ];
+  const evaluate = (rule, completedIds = [], records = [], checks = {}) => {
+    const recordMap = new Map(records.map((record) => [record.courseId, record]));
+    const passingIds = completedIds.filter((courseId) => recordMap.get(courseId)?.passFail !== "fail");
+    return evaluateRequirement(rule, new Set(passingIds), recordMap, checks, degreeCatalog);
+  };
+  const states = {
+    complete: {
+      all: { completed: ["PRE", "A", "B"] },
+      chooseOne: { completed: ["PRE", "A"] },
+      chooseN: { completed: ["PRE", "A", "B"] },
+      atLeastCredits: { completed: ["PRE", "A", "B"] },
+      manualChecklist: { checks: { first: true, second: true } },
+    },
+    incomplete: {
+      all: { completed: ["PRE", "B"] },
+      chooseOne: { completed: ["PRE"] },
+      chooseN: { completed: ["PRE"] },
+      atLeastCredits: { completed: ["PRE", "B"] },
+      manualChecklist: { checks: { first: true } },
+    },
+    blocked: {
+      all: { completed: [] },
+      chooseOne: { completed: [] },
+      chooseN: { completed: [] },
+      atLeastCredits: { completed: [] },
+    },
+    passFail: {
+      all: { completed: ["PRE", "A", "B"], failed: ["B"] },
+      chooseOne: { completed: ["PRE", "A"], failed: ["A"] },
+      chooseN: { completed: ["PRE", "A", "B"], failed: ["B"] },
+      atLeastCredits: { completed: ["B"], failed: ["B"] },
+      manualChecklist: { checks: { first: true, second: true }, failed: ["B"] },
+    },
+  };
+  const expectedPassFailCounts = { all: 1, chooseOne: 0, chooseN: 1, atLeastCredits: 0 };
+  const expectedPassFailStatuses = {
+    all: "incomplete",
+    chooseOne: "incomplete",
+    chooseN: "incomplete",
+    atLeastCredits: "blocked",
+    manualChecklist: "complete",
+  };
+
+  for (const ruleData of rules) {
+    const rule = requirement(ruleData.type, ruleData.type, ruleData.courseIds, ruleData);
+    for (const expectedStatus of ["complete", "incomplete"]) {
+      const state = states[expectedStatus][ruleData.type];
+      const result = evaluate(rule, state.completed, [], state.checks);
+      assert.equal(result.status, expectedStatus, `${ruleData.type} should be ${expectedStatus}`);
+      assert.equal(result.complete, expectedStatus === "complete");
+    }
+
+    const blockedState = states.blocked[ruleData.type];
+    if (blockedState) {
+      const result = evaluate(rule, blockedState.completed);
+      assert.equal(result.status, "blocked", `${ruleData.type} should be blocked when no eligible path remains`);
+      assert.equal(result.complete, false);
+    } else {
+      assert.notEqual(evaluate(rule).status, "blocked", "manual checklist status is based on student-confirmed checks");
+    }
+
+    const passFailState = states.passFail[ruleData.type];
+    const failedResult = evaluate(
+      rule,
+      passFailState.completed,
+      (passFailState.failed ?? []).map((courseId) => ({ courseId, passFail: "fail" })),
+      passFailState.checks,
+    );
+    assert.equal(failedResult.status, expectedPassFailStatuses[ruleData.type]);
+    if (ruleData.type === "manualChecklist") {
+      assert.equal(failedResult.status, "complete", "course grades do not affect manual checklist confirmations");
+    } else {
+      assert.notEqual(failedResult.status, "complete", `${ruleData.type} must not count failed coursework`);
+      assert.equal(failedResult.completedCount, expectedPassFailCounts[ruleData.type]);
+      if (ruleData.type === "atLeastCredits") assert.equal(failedResult.countedCredits, 0);
+    }
+  }
+
+  const blockedAll = evaluate(requirement("all-blocked", "all", ["A", "B"]));
+  assert.deepEqual(blockedAll.unmetPrerequisites, ["PRE"]);
 });
 
 test("conversation messages are ordered, persist, and remain private to their owner", async () => {
@@ -168,7 +275,7 @@ test("serves the application and static browser assets", async () => {
   ]);
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-type"), /text\/html/);
-  assert.match(await page.text(), /Fictional sample data/);
+  assert.match(await page.text(), /Unverified sample data/);
   assert.match(script.headers.get("content-type"), /javascript/);
   assert.match(stylesheet.headers.get("content-type"), /text\/css/);
 });

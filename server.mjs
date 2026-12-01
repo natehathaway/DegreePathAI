@@ -14,25 +14,88 @@ const catalogPath = path.join(root, "data", "catalogs", "byui-computer-science-2
 
 export function loadCatalog(filePath = catalogPath) {
   const catalog = JSON.parse(readFileSync(filePath, "utf8"));
-  if (!catalog.catalog || catalog.catalog.catalogYear !== "2026-2027") {
-    throw new Error("Degree catalog metadata is missing or has an unsupported catalog year.");
+  if (!catalog.catalog || typeof catalog.catalog.catalogYear !== "string" || !catalog.catalog.catalogYear.trim()) {
+    throw new Error("Degree catalog metadata is missing a catalog year.");
   }
   if (!Array.isArray(catalog.courses) || !Array.isArray(catalog.requirements)) {
     throw new Error("Degree catalog must contain courses and requirements arrays.");
   }
-  const courseIds = catalog.courses.map((course) => course.id);
+  const courseIds = catalog.courses.map((course) => course?.id);
+  if (courseIds.some((id) => typeof id !== "string" || !id.trim())) {
+    throw new Error("Every catalog course must have a non-empty ID.");
+  }
   if (new Set(courseIds).size !== courseIds.length) {
     throw new Error("Degree catalog contains duplicate course IDs.");
   }
   const courseIdSet = new Set(courseIds);
   for (const course of catalog.courses) {
+    if (typeof course.title !== "string" || !course.title.trim()) {
+      throw new Error(`Catalog course ${course.id} is missing a title.`);
+    }
+    const credits = course.credits;
+    const validFixedCredits = Number.isFinite(credits) && credits >= 0;
+    const validVariableCredits = credits && typeof credits === "object"
+      && Number.isFinite(credits.minimum) && Number.isFinite(credits.maximum)
+      && credits.minimum >= 0 && credits.maximum >= credits.minimum;
+    if (!validFixedCredits && !validVariableCredits) {
+      throw new Error(`Catalog course ${course.id} has invalid credit information.`);
+    }
+    if (!Array.isArray(course.prerequisiteCourseIds ?? [])) {
+      throw new Error(`Catalog course ${course.id} has invalid prerequisite data.`);
+    }
     for (const prerequisiteId of course.prerequisiteCourseIds ?? []) {
       if (!courseIdSet.has(prerequisiteId)) throw new Error(`Unknown prerequisite course: ${prerequisiteId}`);
     }
   }
+  const requirementIds = catalog.requirements.map((requirement) => requirement?.id);
+  if (requirementIds.some((id) => typeof id !== "string" || !id.trim())
+      || new Set(requirementIds).size !== requirementIds.length) {
+    throw new Error("Catalog requirements must have unique, non-empty IDs.");
+  }
+  const manualItemIds = new Set();
   for (const requirement of catalog.requirements) {
+    if (typeof requirement.title !== "string" || !requirement.title.trim()
+        || typeof requirement.category !== "string" || !requirement.category.trim()) {
+      throw new Error(`Requirement ${requirement.id} must have a title and category.`);
+    }
+    if (!["all", "chooseOne", "chooseN", "atLeastCredits", "manualChecklist"].includes(requirement.type)) {
+      throw new Error(`Requirement ${requirement.id} has unsupported rule type: ${requirement.type}`);
+    }
+    if (requirement.courseIds != null && !Array.isArray(requirement.courseIds)) {
+      throw new Error(`Requirement ${requirement.id} has invalid course IDs.`);
+    }
+    if (requirement.type !== "manualChecklist"
+        && (!Array.isArray(requirement.courseIds) || requirement.courseIds.length === 0)) {
+      throw new Error(`Requirement ${requirement.id} must reference at least one course.`);
+    }
+    if (new Set(requirement.courseIds ?? []).size !== (requirement.courseIds ?? []).length) {
+      throw new Error(`Requirement ${requirement.id} contains duplicate course IDs.`);
+    }
     for (const courseId of requirement.courseIds ?? []) {
       if (!courseIdSet.has(courseId)) throw new Error(`Requirement ${requirement.id} references unknown course ${courseId}`);
+    }
+    if (requirement.type === "chooseN" && (!Number.isInteger(requirement.choose) || requirement.choose < 1)) {
+      throw new Error(`Requirement ${requirement.id} must choose a positive whole number of courses.`);
+    }
+    if (requirement.type === "chooseN" && requirement.choose > requirement.courseIds.length) {
+      throw new Error(`Requirement ${requirement.id} asks for more courses than it offers.`);
+    }
+    if (requirement.type === "chooseOne" && requirement.choose != null && requirement.choose !== 1) {
+      throw new Error(`Requirement ${requirement.id} must choose exactly one course.`);
+    }
+    if (requirement.type === "atLeastCredits" && (!Number.isFinite(requirement.minimumCredits) || requirement.minimumCredits <= 0)) {
+      throw new Error(`Requirement ${requirement.id} must have a positive minimumCredits value.`);
+    }
+    if (requirement.type === "manualChecklist") {
+      if (!Array.isArray(requirement.items) || requirement.items.length === 0) {
+        throw new Error(`Requirement ${requirement.id} must have at least one manual checklist item.`);
+      }
+      for (const item of requirement.items) {
+        if (typeof item.id !== "string" || !item.id.trim() || manualItemIds.has(item.id)) {
+          throw new Error(`Requirement ${requirement.id} contains a missing or duplicate checklist item ID.`);
+        }
+        manualItemIds.add(item.id);
+      }
     }
   }
   return catalog;
@@ -185,12 +248,24 @@ export function calculateUniqueCreditTotal(user, degreeCatalog = catalog) {
   return total;
 }
 
-export function evaluateRequirement(requirement, completed, records, manualChecks) {
+export function evaluateRequirement(requirement, completed, records, manualChecks, degreeCatalog = catalog) {
   const courseIds = requirement.courseIds ?? [];
   const completedIds = courseIds.filter((courseId) => completed.has(courseId));
+  const courseById = new Map(degreeCatalog.courses.map((course) => [course.id, course]));
+  const courseProgress = courseIds.map((courseId) => {
+    const course = courseById.get(courseId);
+    const unmetPrerequisites = (course?.prerequisiteCourseIds ?? []).filter((id) => !completed.has(id));
+    return {
+      courseId,
+      completed: completed.has(courseId),
+      unmetPrerequisites,
+      available: completed.has(courseId) || unmetPrerequisites.length === 0,
+    };
+  });
   let completedCount = 0;
   let countedCredits = 0;
   let complete = false;
+  let blocked = false;
 
   if (requirement.type === "all") {
     completedCount = completedIds.length;
@@ -199,10 +274,11 @@ export function evaluateRequirement(requirement, completed, records, manualCheck
     const needed = requirement.choose ?? (requirement.type === "chooseOne" ? 1 : 0);
     completedCount = completedIds.length;
     complete = completedCount >= needed;
+    blocked = !complete && completedCount + courseProgress.filter((item) => !item.completed && item.available).length < needed;
   } else if (requirement.type === "atLeastCredits") {
     for (const courseId of courseIds) {
       if (!completed.has(courseId)) continue;
-      const course = courses.find((item) => item.id === courseId);
+      const course = courseById.get(courseId);
       if (!course) continue;
       const record = records.get(courseId);
       let credits = courseCountedCredits(course, record);
@@ -213,36 +289,44 @@ export function evaluateRequirement(requirement, completed, records, manualCheck
     countedCredits = Number(countedCredits.toFixed(2));
     completedCount = countedCredits;
     complete = countedCredits >= (requirement.minimumCredits ?? 0);
+    if (!complete) {
+      const availableCredits = courseProgress.reduce((sum, item) => {
+        if (item.completed || !item.available) return sum;
+        const course = courseById.get(item.courseId);
+        const maxCredits = typeof course.credits === "number" ? course.credits : course.credits.maximum;
+        const cap = requirement.countableCourseIdCaps?.[item.courseId];
+        return sum + (cap == null ? maxCredits : Math.min(maxCredits, cap));
+      }, 0);
+      blocked = countedCredits + availableCredits < requirement.minimumCredits;
+    }
   } else if (requirement.type === "manualChecklist") {
     const items = requirement.items ?? [];
     completedCount = items.filter((item) => manualChecks[item.id] === true).length;
     complete = items.length > 0 && completedCount === items.length;
-  } else {
-    completedCount = completedIds.length;
-    complete = courseIds.length > 0 && completedCount === courseIds.length;
   }
 
-  const unmetPrerequisites = [];
-  for (const courseId of courseIds) {
-    if (completed.has(courseId)) continue;
-    const course = courses.find((item) => item.id === courseId);
-    for (const prerequisiteId of course?.prerequisiteCourseIds ?? []) {
-      if (!completed.has(prerequisiteId)) unmetPrerequisites.push(prerequisiteId);
-    }
+  if (requirement.type === "all" && !complete) {
+    blocked = courseProgress.some((item) => !item.completed && !item.available);
   }
+  const unmetPrerequisites = courseProgress.flatMap((item) => item.completed ? [] : item.unmetPrerequisites);
   const totalCount = requirement.type === "atLeastCredits"
     ? requirement.minimumCredits
     : requirement.type === "manualChecklist"
       ? (requirement.items ?? []).length
-      : (requirement.choose ?? courseIds.length);
+      : requirement.type === "chooseOne"
+        ? (requirement.choose ?? 1)
+        : requirement.type === "chooseN"
+          ? requirement.choose
+          : courseIds.length;
 
   return {
     ...requirement,
+    courseProgress,
     completedCount,
     countedCredits,
     totalCount,
     complete,
-    status: complete ? "complete" : unmetPrerequisites.length ? "blocked" : "incomplete",
+    status: complete ? "complete" : blocked ? "blocked" : "incomplete",
     unmetPrerequisites: [...new Set(unmetPrerequisites)],
   };
 }
@@ -262,12 +346,23 @@ function dashboardFor(user) {
     };
   });
   const manualChecks = user.manualRequirementChecks ?? {};
-  const requirementList = requirements.map((requirement) => evaluateRequirement(requirement, completed, records, manualChecks));
+  const requirementList = requirements.map((requirement) => evaluateRequirement(requirement, completed, records, manualChecks, catalog));
+  const requirementsByCategory = [];
+  const categoryGroups = new Map();
+  for (const requirement of requirementList) {
+    if (!categoryGroups.has(requirement.category)) {
+      const group = { category: requirement.category, requirements: [] };
+      categoryGroups.set(requirement.category, group);
+      requirementsByCategory.push(group);
+    }
+    categoryGroups.get(requirement.category).requirements.push(requirement);
+  }
   const countedCourseCredits = calculateUniqueCreditTotal(user, catalog);
   const minimumCredits = catalog.graduationCreditPolicy?.minimumCredits ?? 120;
   return {
     courses: courseList,
     requirements: requirementList,
+    requirementsByCategory,
     catalog: catalog.catalog,
     graduationCreditPolicy: catalog.graduationCreditPolicy,
     manualRequirementChecks: manualChecks,
