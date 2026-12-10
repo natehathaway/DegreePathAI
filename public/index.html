@@ -23,7 +23,7 @@
       <section id="auth-panel" class="auth-panel hidden" aria-labelledby="auth-title">
         <div class="auth-intro">
           <h1>Make your next step clearer.</h1>
-          <p>Track a fictional sample plan and ask questions about your progress.</p>
+          <p>Track a sample degree plan and ask questions about your progress.</p>
         </div>
         <form id="auth-form" class="panel auth-form">
           <h2 id="auth-title">Create your demo account</h2>
@@ -39,12 +39,12 @@
         <div class="page-heading">
           <div>
             <h1>Your degree, in focus.</h1>
-            <p class="page-description">Track sample courses, see your requirement progress, and explore possible next steps.</p>
+            <p class="page-description">Track courses, review the supplied program requirements, and explore possible next steps.</p>
           </div>
           <div id="summary-card" class="summary-card"></div>
         </div>
         <div class="notice notice-demo" role="note">
-          <strong>Unverified sample data.</strong> Some course details are placeholders or student-supplied; none are verified BYU–Idaho catalog facts or official advising.
+          <strong>Unverified catalog excerpt.</strong> Program details were supplied from an official-site excerpt but have not been independently checked; course prerequisites are incomplete. This is not official advising.
         </div>
         <div class="workspace">
           <section class="panel progress-panel">
@@ -58,23 +58,65 @@
             <div class="section-heading course-heading">
               <div>
                 <h2>Course tracker</h2>
-                <p class="section-note">Mark completed sample courses to update your plan.</p>
+                <p class="section-note">Record completed courses from the supplied program excerpt.</p>
               </div>
             </div>
             <div id="courses-list" class="courses-list"></div>
             <div class="section-heading course-heading">
               <div>
-                <h2>General education checklist</h2>
-                <p class="section-note">Student-confirmed placeholders; not official 2026-2027 requirements.</p>
+                <h2>Other eligible coursework</h2>
+                <p class="section-note">Add courses outside the program list and allocate their credits only when you have confirmed eligibility.</p>
               </div>
             </div>
-            <div id="manual-list" class="courses-list"></div>
+            <div id="extra-course-list" class="courses-list"></div>
+            <form id="extra-course-form" class="question-form">
+              <label class="form-field">Course title<input id="extra-course-title" maxlength="120" required></label>
+              <label class="form-field">Total credits<input id="extra-course-credits" type="number" min="0.5" max="20" step="0.5" required></label>
+              <label class="form-field">Credits allocated to General Education<input id="extra-course-ge-credits" type="number" min="0" max="20" step="0.5" value="0" required></label>
+              <label class="form-field">Credits allocated to unspecified electives<input id="extra-course-elective-credits" type="number" min="0" max="20" step="0.5" value="0" required></label>
+              <button class="button button-primary" type="submit">Add eligible coursework</button>
+            </form>
             <div class="section-heading course-heading">
               <div>
                 <h2>Upcoming semester plan</h2>
-                <p class="section-note">Planning only; does not mean enrollment or section availability.</p>
+                <p class="section-note">Generate a reviewable draft from unmet requirements and known prerequisites. It is not enrollment or a guarantee of course availability.</p>
               </div>
             </div>
+            <section class="prerequisite-input-panel" aria-labelledby="prerequisite-input-title">
+              <h3 id="prerequisite-input-title">Prerequisite information</h3>
+              <p class="section-note">Record your own test scores or completed prerequisite courses to evaluate listed alternative paths. These entries are self-reported, remain on your account, and are not sent to AI.</p>
+              <form id="prerequisite-input-form" class="question-form">
+                <div id="prerequisite-input-fields"></div>
+                <div class="question-controls">
+                  <span id="prerequisite-save-status" class="muted" role="status"></span>
+                  <button id="prerequisite-save-button" class="button button-secondary" type="submit">Save prerequisite info</button>
+                </div>
+              </form>
+            </section>
+            <form id="plan-generator-form" class="question-form">
+              <h3>Generate a semester draft</h3>
+              <div class="planner-input-grid">
+                <label class="form-field">Starting semester label<input id="plan-start-semester" value="Semester 1" maxlength="80" required></label>
+                <label class="form-field">Maximum credits per semester<input id="plan-credit-limit" type="number" min="6" max="24" step="1" value="15" required></label>
+                <label class="form-field">Math course
+                  <select id="plan-math-choice">
+                    <option value="MATH112X">MATH112X — Calculus I</option>
+                    <option value="MATH119">MATH119 — Applied Calculus for Data Analysis</option>
+                  </select>
+                </label>
+                <label class="form-field">Experiential option
+                  <select id="plan-experiential-choice">
+                    <option value="option-b">Option B — CSE397 (3 credits)</option>
+                    <option value="option-a">Option A — CSE398 (at least 3 credits)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="question-controls">
+                <span class="muted">Courses with unknown or unverified prerequisites will be marked for review. The draft will not invent GE or elective courses.</span>
+                <button id="generate-plan-button" class="button button-primary" type="submit">Generate draft</button>
+              </div>
+            </form>
+            <div id="plan-draft" class="plan-draft" aria-live="polite"></div>
             <div id="plan-list" class="courses-list"></div>
             <form id="plan-form" class="question-form">
               <label class="form-field">Semester name<input id="plan-semester" name="semester" maxlength="80" placeholder="Fall 2026" required></label>
@@ -98,7 +140,7 @@
                 <div id="messages-list" class="messages-list" aria-live="polite"></div>
                 <form id="question-form" class="question-form hidden">
                   <label class="sr-only" for="question-input">Your planning question</label>
-                  <textarea id="question-input" name="question" rows="3" maxlength="2000" placeholder="What sample course could I take next?" required></textarea>
+                  <textarea id="question-input" name="question" rows="3" maxlength="2000" placeholder="Which listed requirements remain?" required></textarea>
                   <div class="question-controls">
                     <span class="muted">With AI enabled, only this question and current sample progress are sent—not saved chat history.</span>
                     <button id="send-button" class="button button-primary" type="submit">Send question</button>

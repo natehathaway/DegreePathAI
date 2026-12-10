@@ -31,9 +31,9 @@
 
 * { box-sizing: border-box; }
 body { min-width: 320px; margin: 0; background: var(--canvas); }
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 3px solid #78a8dc;
   outline-offset: 3px;
 }
@@ -175,9 +175,42 @@ h2 { margin-bottom: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
 .requirement-count, .muted { color: var(--muted); font-size: 12px; }
 .requirement-count { font-variant-numeric: tabular-nums; font-weight: 650; }
 .requirement-blocker { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.requirement-details { margin-top: 9px; color: var(--ink-soft); font-size: 11px; }
+.requirement-details summary { width: fit-content; cursor: pointer; font-weight: 650; }
+.requirement-details .course-meta { margin-top: 7px; }
 .progress-track { height: 6px; margin-top: 11px; overflow: hidden; border-radius: 99px; background: #e8edf0; }
-.progress-fill { height: 100%; border-radius: inherit; background: var(--green); transition: width .3s cubic-bezier(.2, .8, .2, 1); }
+.progress-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--green); transform: scaleX(0); transform-origin: left; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .course-heading { margin-top: 26px; }
+.prerequisite-input-panel { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.prerequisite-input-panel h3, .plan-generator-form h3 { margin: 0 0 7px; font-size: 15px; }
+.prerequisite-score-grid, .planner-input-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.prerequisite-course-fieldset { min-width: 0; margin: 16px 0 0; border: 1px solid var(--line); border-radius: 9px; padding: 12px; }
+.prerequisite-course-fieldset legend { padding: 0 5px; color: var(--ink-soft); font-size: 12px; font-weight: 650; }
+.prerequisite-course-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+.prerequisite-course-choice { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-soft); font-size: 12px; line-height: 1.45; }
+.prerequisite-course-choice input { flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--blue); }
+.prerequisite-input-panel .question-controls, .plan-generator-form .question-controls { margin-top: 12px; }
+.form-field select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  padding: 9px 11px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.plan-generator-form { margin-top: 20px; border-top: 1px solid var(--line); }
+.plan-draft { margin-top: 18px; }
+.plan-draft h3 { margin: 0 0 10px; font-size: 16px; }
+.plan-draft h4 { margin: 14px 0 5px; font-size: 13px; }
+.plan-draft-term, .plan-draft-gap { border-top: 1px solid var(--line); padding: 10px 0; }
+.plan-course-list { margin: 0; padding-left: 20px; color: var(--ink-soft); font-size: 12px; line-height: 1.65; }
+.plan-course-list li + li { margin-top: 4px; }
+.plan-warning { color: var(--amber-ink); font-size: 12px; line-height: 1.5; }
 .courses-list { display: grid; gap: 0; margin-top: 12px; }
 .course-card { min-width: 0; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .course-card:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -346,6 +379,7 @@ footer { padding: 0 24px 22px; color: var(--muted); text-align: center; font-siz
   .section-heading { align-items: flex-start; }
   .section-heading h2 { font-size: 18px; }
   .section-note { max-width: 31ch; }
+  .prerequisite-score-grid, .planner-input-grid, .prerequisite-course-grid { grid-template-columns: minmax(0, 1fr); }
   .conversation-layout { min-height: 530px; grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .conversation-list { max-height: 118px; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 9px; scrollbar-width: thin; }
   .conversation-item { width: 142px; min-width: 142px; align-self: flex-start; }

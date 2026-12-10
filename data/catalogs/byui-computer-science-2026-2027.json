@@ -4,98 +4,337 @@
     "programId": "computer-science",
     "programName": "Computer Science",
     "catalogYear": "2026-2027",
-    "verificationStatus": "unverified_pending_catalog_extraction",
+    "catalogYearStatus": "identified_in_user_supplied_excerpt",
+    "verificationStatus": "user_supplied_unverified",
     "source": {
       "name": "BYU–Idaho Academic Catalog",
       "url": "https://www.byui.edu/catalog",
       "retrievedAt": null,
-      "notes": "Catalog-year and source details require confirmation against the official catalog before presentation as verified degree requirements."
+      "notes": "Program requirements and linked course details were transcribed from the user's 2026-2027 catalog excerpt. Introductory and math prerequisite alternatives were supplied separately by the user; none have been independently fetched or verified. Most other course prerequisite details remain incomplete."
     }
   },
   "courses": [
     {
-      "id": "CSE 101",
-      "title": "Introduction to Computing",
-      "credits": 3,
-      "verificationStatus": "placeholder",
+      "id": "CSE110",
+      "title": "Introduction to Programming",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/651f3465b661c75fc2fab4cb",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
       "repeatable": null,
       "courseStatus": "active"
     },
     {
-      "id": "MATH 101",
-      "title": "Mathematical Foundations",
-      "credits": 3,
-      "verificationStatus": "placeholder",
+      "id": "CSE111",
+      "title": "Programming with Functions",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65c1806dbd2425fb15c9b3f8",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "anyOf",
+        "rules": [
+          { "type": "course", "courseId": "CSE110" },
+          { "type": "score", "inputId": "lucTestScore", "minimum": 110 }
+        ]
+      },
       "repeatable": null,
       "courseStatus": "active"
     },
     {
-      "id": "CSE 102",
-      "title": "Programming Fundamentals",
-      "credits": 3,
-      "verificationStatus": "placeholder",
-      "prerequisiteCourseIds": ["CSE 101"],
-      "repeatable": null,
-      "courseStatus": "active"
-    },
-    {
-      "id": "CSE 201",
-      "title": "Software Design",
-      "credits": 3,
-      "verificationStatus": "placeholder",
-      "prerequisiteCourseIds": ["CSE 102"],
-      "repeatable": null,
-      "courseStatus": "active"
-    },
-    {
-      "id": "CSE397",
-      "title": "Professional Career Project",
-      "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "id": "CSE170",
+      "title": "Introduction to Technical Teamwork",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/63cb0d8b0afd0c10b1aacf24",
       "prerequisiteCourseIds": [],
-      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "prerequisiteStatus": "user_supplied_unverified",
       "repeatable": null,
       "courseStatus": "active"
     },
     {
-      "id": "CSE398",
-      "title": "Internship",
-      "credits": { "minimum": 1, "maximum": 4 },
-      "verificationStatus": "student_supplied_unverified",
+      "id": "ECEN106",
+      "title": "Computer Systems",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65ce342108461fb96e5a0a03",
       "prerequisiteCourseIds": [],
-      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE199R",
+      "title": "Freshman Discovery Project",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/679d55f283eee37d284b7d25",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "allOf",
+        "rules": [
+          { "type": "course", "courseId": "WDD130" },
+          {
+            "type": "anyOf",
+            "rules": [
+              { "type": "course", "courseId": "CSE110" },
+              { "type": "score", "inputId": "lucTestScore", "minimum": 110 }
+            ]
+          }
+        ]
+      },
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE210",
+      "title": "Programming with Classes",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/637e3fca57fa8d16fe657c93",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "course",
+        "courseId": "CSE111"
+      },
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "WDD130",
+      "title": "Web Fundamentals",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/6520516a9e62815530d8741b",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "WDD131",
+      "title": "Dynamic Web Fundamentals",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/63fcced5648112279c627444",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "allOf",
+        "rules": [
+          { "type": "course", "courseId": "WDD130" },
+          { "type": "course", "courseId": "CSE110" }
+        ]
+      },
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE212",
+      "title": "Programming with Data Structures",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/637d0d801c78660038215e21",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "course",
+        "courseId": "CSE210"
+      },
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE300",
+      "title": "Professional Readiness",
+      "credits": 1,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/63d94dd85d9695d484d3a052",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE310",
+      "title": "Applied Programming",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/637d3eebc5c47009ea59100c",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "ITM220",
+      "title": "SQL",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/63ee5bd5bb73cae6b94facb3",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "ITM350",
+      "title": "DevOps",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/67abe974b947785e7d989161",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "DS250",
+      "title": "Data Science Programming",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65e0f61765003b74cefe6742",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE280",
+      "title": "Discrete Mathematics",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/67940140319ad81e96e32511",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "course",
+        "courseId": "CSE210"
+      },
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE351",
+      "title": "Parallelism and Concurrency",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/67c5e060b20736ef2fe1d00b",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE370",
+      "title": "Software Engineering Principles",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/645e5950bbde6ebceddc5aaf",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE381",
+      "title": "Algorithms and Complexity",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/67899a77f5ff0ff91b6c50b1",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE382",
+      "title": "Patterns and Data Structures",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65cbe712bf9dd4149c18f7d8",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
       "repeatable": null,
       "courseStatus": "active"
     },
     {
       "id": "CSE399R",
       "title": "Product Development Project",
-      "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "credits": 2,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65df5cb87d5be71d0da25c35",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
       "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
       "repeatable": { "maxAttempts": 3, "maxCountedCredits": 6 },
       "courseStatus": "active"
     },
     {
-      "id": "CSE498R",
-      "title": "Internship II",
-      "credits": { "minimum": 1, "maximum": 4 },
-      "verificationStatus": "student_supplied_unverified",
+      "id": "MATH112X",
+      "title": "Calculus I",
+      "credits": 4,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/61806420cc4688e4f3e94580",
       "prerequisiteCourseIds": [],
-      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
-      "repeatable": { "maxAttempts": null, "maxCountedCredits": 4 },
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "anyOf",
+        "rules": [
+          { "type": "externalCourse", "courseId": "MATH109" },
+          {
+            "type": "allOf",
+            "rules": [
+              { "type": "externalCourse", "courseId": "MATH110X" },
+              { "type": "externalCourse", "courseId": "MATH111" }
+            ]
+          },
+          { "type": "score", "inputId": "actScore", "minimum": 27 },
+          { "type": "score", "inputId": "satScore", "minimum": 620 },
+          { "type": "score", "inputId": "sat2016Score", "minimum": 640 },
+          { "type": "score", "inputId": "aleksScore", "minimum": 85 }
+        ]
+      },
+      "repeatable": null,
       "courseStatus": "active"
     },
     {
-      "id": "DS460",
-      "title": "Big Data Programming and Analytics",
-      "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "id": "MATH119",
+      "title": "Applied Calculus for Data Analysis",
+      "credits": 4,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/67bf6d3037fd6fe60c10d128",
       "prerequisiteCourseIds": [],
-      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "prerequisiteStatus": "user_supplied_unverified",
+      "prerequisiteRule": {
+        "type": "allOf",
+        "rules": [
+          {
+            "type": "anyOf",
+            "rules": [
+              { "type": "externalCourse", "courseId": "MATH109" },
+              { "type": "externalCourse", "courseId": "MATH110X" },
+              { "type": "externalCourse", "courseId": "MATH101" },
+              { "type": "score", "inputId": "actScore", "minimum": 23 },
+              { "type": "score", "inputId": "satScore", "minimum": 540 },
+              { "type": "score", "inputId": "sat2016Score", "minimum": 570 },
+              { "type": "score", "inputId": "aleksScore", "minimum": 55 }
+            ]
+          },
+          {
+            "type": "anyOf",
+            "rules": [
+              { "type": "externalCourse", "courseId": "CHEM105" },
+              { "type": "course", "courseId": "DS250" },
+              { "type": "externalCourse", "courseId": "DS350" }
+            ]
+          }
+        ]
+      },
       "repeatable": null,
       "courseStatus": "active"
     },
@@ -103,8 +342,10 @@
       "id": "CSE450",
       "title": "Machine Learning",
       "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/679c1884fe1529dd766877d0",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
       "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
       "repeatable": null,
       "courseStatus": "active"
@@ -113,8 +354,10 @@
       "id": "CSE481",
       "title": "Massively Parallel Computation",
       "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65cbe92a6441db9d1517241c",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
       "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
       "repeatable": null,
       "courseStatus": "active"
@@ -123,8 +366,22 @@
       "id": "CSE455",
       "title": "Developing AI Systems",
       "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/67c08f0e9a2260ff916591be",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "DS460",
+      "title": "Big Data Programming and Analytics",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/685af25395768143bb46a205",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
       "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
       "repeatable": null,
       "courseStatus": "active"
@@ -133,70 +390,145 @@
       "id": "CSE490R",
       "title": "Special Topics",
       "credits": 3,
-      "verificationStatus": "student_supplied_unverified",
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65202e6934c03e33b913b027",
       "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE498R",
+      "title": "Internship II",
+      "credits": { "minimum": 1, "maximum": 4 },
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/6408d22de357b62da8efa664",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": { "maxAttempts": null, "maxCountedCredits": 4 },
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE397",
+      "title": "Professional Career Project",
+      "credits": 3,
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/65cbe2cdb2df6c5be46c4eeb",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
+      "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
+      "repeatable": null,
+      "courseStatus": "active"
+    },
+    {
+      "id": "CSE398",
+      "title": "Internship",
+      "credits": { "minimum": 1, "maximum": 4 },
+      "verificationStatus": "user_supplied_unverified",
+      "sourceUrl": "https://www.byui.edu/catalog/#/courses/view/634ecefc9edccd88c0cf1650",
+      "prerequisiteCourseIds": [],
+      "prerequisiteStatus": "not_supplied",
       "prerequisiteInputs": ["authorization", "test_score", "other_catalog_prerequisite"],
       "repeatable": null,
       "courseStatus": "active"
     }
   ],
+  "prerequisiteScoreInputs": [
+    { "id": "lucTestScore", "label": "LUC test score", "minimum": 0, "maximum": 200 },
+    { "id": "actScore", "label": "ACT score", "minimum": 1, "maximum": 36 },
+    { "id": "satScore", "label": "SAT score", "minimum": 1, "maximum": 1600 },
+    { "id": "sat2016Score", "label": "2016 SAT score", "minimum": 1, "maximum": 2400 },
+    { "id": "aleksScore", "label": "ALEKS score", "minimum": 1, "maximum": 100 }
+  ],
+  "prerequisiteOnlyCourses": [
+    { "id": "MATH109", "title": "Precalculus", "credits": 5 },
+    { "id": "MATH110X", "title": "College Algebra", "credits": 3 },
+    { "id": "MATH111", "title": "Trigonometry", "credits": null },
+    { "id": "MATH101", "title": "Intermediate Algebra", "credits": 4 },
+    { "id": "CHEM105", "title": "General Chemistry I", "credits": 3 },
+    { "id": "DS350", "title": "Data Wrangling and Visualization", "credits": 3 }
+  ],
   "requirements": [
     {
-      "id": "foundation-placeholder",
-      "title": "Foundations placeholder",
-      "category": "Major",
-      "type": "all",
-      "courseIds": ["CSE 101", "MATH 101"],
-      "verificationStatus": "placeholder"
-    },
-    {
-      "id": "software-placeholder",
-      "title": "Software development placeholder",
-      "category": "Major",
-      "type": "all",
-      "courseIds": ["CSE 102", "CSE 201"],
-      "verificationStatus": "placeholder"
-    },
-    {
-      "id": "upper-elective-choice-placeholder",
-      "title": "Upper-division elective choice placeholder",
-      "category": "Major electives",
-      "type": "chooseOne",
-      "courseIds": ["DS460", "CSE450", "CSE481", "CSE455", "CSE490R"],
-      "verificationStatus": "placeholder"
-    },
-    {
-      "id": "experiential-option-a-placeholder",
-      "title": "Experiential option A",
-      "category": "Experiential learning",
-      "type": "atLeastCredits",
-      "courseIds": ["CSE398", "CSE397", "CSE399R", "CSE498R"],
-      "minimumCredits": 3,
-      "countableCourseIdCaps": {
-        "CSE398": 3,
-        "CSE399R": 6,
-        "CSE498R": 4
-      },
-      "verificationStatus": "student_supplied_unverified"
-    },
-    {
-      "id": "ge-manual-placeholder",
-      "title": "General education manual checklist",
+      "id": "general-education-credits",
+      "title": "General Education",
       "category": "General Education",
-      "type": "manualChecklist",
-      "items": [
-        { "id": "ge-placeholder-writing", "label": "Writing category — confirm official 2026-2027 requirement", "credits": null },
-        { "id": "ge-placeholder-quantitative", "label": "Quantitative category — confirm official 2026-2027 requirement", "credits": null },
-        { "id": "ge-placeholder-natural-sciences", "label": "Natural sciences category — confirm official 2026-2027 requirement", "credits": null },
-        { "id": "ge-placeholder-humanities", "label": "Humanities category — confirm official 2026-2027 requirement", "credits": null },
-        { "id": "ge-placeholder-social-sciences", "label": "Social sciences category — confirm official 2026-2027 requirement", "credits": null }
+      "type": "atLeastCredits",
+      "courseIds": [],
+      "minimumCredits": 39,
+      "creditSource": "student_confirmed_extra_coursework",
+      "programCode": "GE - BACH",
+      "sourceUrl": "https://www.byui.edu/catalog/#/programs/view/682df30147556783ff077502",
+      "verificationStatus": "user_supplied_unverified"
+    },
+    {
+      "id": "first-year-core",
+      "title": "First Year Core",
+      "category": "Major",
+      "type": "all",
+      "courseIds": ["CSE110", "CSE111", "CSE170", "CSE199R", "ECEN106", "WDD130", "WDD131"],
+      "minimumCredits": 14,
+      "verificationStatus": "user_supplied_unverified"
+    },
+    {
+      "id": "core-courses",
+      "title": "Core",
+      "category": "Major",
+      "type": "all",
+      "courseIds": [
+        "CSE210", "CSE212", "CSE280", "CSE300", "CSE310", "CSE351",
+        "CSE370", "CSE381", "CSE382", "CSE399R", "DS250", "ITM220", "ITM350"
       ],
-      "verificationStatus": "placeholder"
+      "minimumCredits": 31,
+      "verificationStatus": "user_supplied_unverified"
+    },
+    {
+      "id": "math-choice",
+      "title": "Math",
+      "category": "Major",
+      "type": "chooseOne",
+      "courseIds": ["MATH112X", "MATH119"],
+      "verificationStatus": "user_supplied_unverified"
+    },
+    {
+      "id": "advanced-topics",
+      "title": "Advanced Topics",
+      "category": "Major electives",
+      "type": "atLeastCredits",
+      "courseIds": ["CSE450", "CSE481", "CSE455", "CSE490R", "CSE498R", "DS460"],
+      "minimumCredits": 6,
+      "verificationStatus": "user_supplied_unverified"
+    },
+    {
+      "id": "experiential-learning",
+      "title": "Experiential Learning",
+      "category": "Experiential learning",
+      "type": "oneOfOptions",
+      "options": [
+        { "id": "option-a", "label": "Option A", "courseIds": ["CSE398"], "minimumCredits": 3 },
+        { "id": "option-b", "label": "Option B", "courseIds": ["CSE397"] }
+      ],
+      "verificationStatus": "user_supplied_unverified"
+    },
+    {
+      "id": "unspecified-electives",
+      "title": "Unspecified Electives",
+      "category": "Electives",
+      "type": "atLeastCredits",
+      "courseIds": [],
+      "minimumCredits": 23,
+      "creditSource": "student_confirmed_extra_coursework",
+      "notes": [
+        "The supplied excerpt allows eligible university coursework and says General Education credits may also contribute toward the 120-credit graduation minimum. Course eligibility and any overlap with other requirement categories must be confirmed; the application does not infer them."
+      ],
+      "verificationStatus": "user_supplied_unverified"
     }
   ],
   "graduationCreditPolicy": {
     "minimumCredits": 120,
-    "minimumCreditsVerificationStatus": "confirm_against_selected_catalog",
+    "minimumCreditsVerificationStatus": "user_supplied_unverified",
     "repeatedCoursesCountOnce": true,
     "extraEligibleCourseworkMayCount": true,
     "geCreditsMayCount": true,

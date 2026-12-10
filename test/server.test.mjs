@@ -3,7 +3,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { createApp, createAssistant, createStore, calculateUniqueCreditTotal, evaluateRequirement, loadCatalog } from "../server.mjs";
+import {
+  createApp,
+  createAssistant,
+  createStore,
+  calculateUniqueCreditTotal,
+  evaluateRequirement,
+  generateSemesterPlan,
+  loadCatalog,
+} from "../server.mjs";
 
 let directory;
 let server;
@@ -53,9 +61,9 @@ after(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-test("course completion follows sample prerequisites and persists progress", async () => {
+test("course completion updates 2026-2027 program requirements and persists progress", async () => {
   const { cookie } = await register("Ada Demo", "ada@example.test");
-  for (const courseId of ["CSE 101", "CSE 102", "CSE 201"]) {
+  for (const courseId of ["CSE111", "CSE300"]) {
     const response = await request("/api/courses", cookie, {
       method: "POST",
       body: JSON.stringify({ courseId, completed: true }),
@@ -64,17 +72,17 @@ test("course completion follows sample prerequisites and persists progress", asy
   }
   const dashboard = await request("/api/dashboard", cookie);
   const data = await dashboard.json();
-  assert.equal(data.summary.completedCredits, 9);
+  assert.equal(data.summary.completedCredits, 3);
   assert.equal(data.summary.totalCredits, 120);
-  assert.equal(data.requirements.find((item) => item.id === "software-placeholder").complete, true);
-  assert.equal(data.requirements.find((item) => item.id === "software-placeholder").completedCount, 2);
+  assert.equal(data.requirements.find((item) => item.id === "first-year-core").status, "blocked");
+  assert.equal(data.requirements.find((item) => item.id === "core-courses").status, "blocked");
   assert.ok(data.requirementsByCategory.some((group) => group.category === "Major"));
   assert.equal(data.catalog.catalogYear, "2026-2027");
   const reloadedStore = createStore(path.join(directory, "degreepath.json"));
   await reloadedStore.init();
   assert.deepEqual(
     reloadedStore.read((database) => database.users.find((user) => user.email === "ada@example.test").completedCourseIds),
-    ["CSE 101", "CSE 102", "CSE 201"],
+    ["CSE111", "CSE300"],
   );
 });
 
@@ -180,7 +188,7 @@ test("requirement status covers every rule type, prerequisites, and pass/fail", 
   }
 
   const blockedAll = evaluate(requirement("all-blocked", "all", ["A", "B"]));
-  assert.deepEqual(blockedAll.unmetPrerequisites, ["PRE"]);
+  assert.deepEqual(blockedAll.unmetPrerequisites, ["Complete PRE"]);
 });
 
 test("conversation messages are ordered, persist, and remain private to their owner", async () => {
@@ -221,6 +229,10 @@ test("conversation messages are ordered, persist, and remain private to their ow
 
 test("new conversations pass only the current question and current structured context", async () => {
   const { cookie } = await register("Katherine Demo", "katherine@example.test");
+  await request("/api/prerequisite-inputs", cookie, {
+    method: "POST",
+    body: JSON.stringify({ scores: { lucTestScore: 110 }, completedCourses: ["MATH109"] }),
+  });
   const response = await request("/api/conversations", cookie, {
     method: "POST",
     body: JSON.stringify({ question: "Start fresh" }),
@@ -232,6 +244,8 @@ test("new conversations pass only the current question and current structured co
   assert.equal(Array.isArray(call.context.requirements), true);
   assert.equal("messages" in call.context, false);
   assert.equal("email" in call.context, false);
+  assert.equal("prerequisiteInputs" in call.context, false);
+  assert.equal("completedPrerequisiteCourseIds" in call.context, false);
 });
 
 test("unconfigured assistant labels its local response as a demo", async () => {
@@ -240,7 +254,7 @@ test("unconfigured assistant labels its local response as a demo", async () => {
     question: "What is next?",
     context: {
       courses: [
-        { id: "CSE 101", title: "Introduction to Computing", completed: false, prerequisites: [] },
+        { id: "CSE 101", title: "Introduction to Computing", completed: false, prerequisites: [], prerequisiteStatus: "verified" },
       ],
       summary: { completedCredits: 0, totalCredits: 12 },
       completedCourseIds: [],
@@ -275,66 +289,316 @@ test("serves the application and static browser assets", async () => {
   ]);
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-type"), /text\/html/);
-  assert.match(await page.text(), /Unverified sample data/);
+  const html = await page.text();
+  assert.match(html, /Unverified catalog excerpt/);
+  assert.match(html, /extra-course-form/);
+  assert.match(html, /Credits allocated to General Education/);
+  assert.match(html, /Credits allocated to unspecified electives/);
   assert.match(script.headers.get("content-type"), /javascript/);
   assert.match(stylesheet.headers.get("content-type"), /text\/css/);
 });
 
-test("2026-2027 catalog loads with placeholders and supplied repeatable courses", () => {
+test("2026-2027 catalog includes supplied program requirements and course data", () => {
   const catalog = loadCatalog();
   assert.equal(catalog.catalog.catalogYear, "2026-2027");
-  assert.equal(catalog.catalog.verificationStatus, "unverified_pending_catalog_extraction");
+  assert.equal(catalog.catalog.catalogYearStatus, "identified_in_user_supplied_excerpt");
+  assert.equal(catalog.catalog.verificationStatus, "user_supplied_unverified");
   assert.equal(catalog.graduationCreditPolicy.minimumCredits, 120);
   assert.equal(catalog.courses.find((course) => course.id === "CSE399R").repeatable.maxAttempts, 3);
   assert.equal(catalog.courses.find((course) => course.id === "CSE399R").repeatable.maxCountedCredits, 6);
+  assert.equal(catalog.courses.find((course) => course.id === "CSE399R").credits, 2);
   assert.deepEqual(
     catalog.courses.find((course) => course.id === "CSE398").credits,
     { minimum: 1, maximum: 4 },
   );
   assert.equal(catalog.courses.find((course) => course.id === "CSE498R").repeatable.maxCountedCredits, 4);
+  assert.equal(catalog.courses.length, 30);
+  assert.equal(catalog.courses.some((course) => ["CSE390R", "WDD235", "CSE372", "CSE374"].includes(course.id)), false);
+  assert.equal(catalog.courses.find((course) => course.id === "CSE490R").credits, 3);
+  assert.equal(catalog.courses.find((course) => course.id === "CSE490R").sourceUrl,
+    "https://www.byui.edu/catalog/#/courses/view/65202e6934c03e33b913b027");
+  const firstYear = catalog.requirements.find((requirement) => requirement.id === "first-year-core");
+  assert.equal(firstYear.minimumCredits, 14);
+  assert.equal(firstYear.courseIds.reduce((sum, id) => sum + catalog.courses.find((course) => course.id === id).credits, 0), 14);
+  const core = catalog.requirements.find((requirement) => requirement.id === "core-courses");
+  assert.equal(core.courseIds.length, 13);
+  assert.equal(core.minimumCredits, 31);
+  const courseById = new Map(catalog.courses.map((course) => [course.id, course]));
+  assert.equal(core.courseIds.reduce((sum, id) => sum + courseById.get(id).credits, 0), 31);
+  assert.equal(catalog.requirements.find((requirement) => requirement.id === "general-education-credits").minimumCredits, 39);
+  assert.equal(catalog.requirements.find((requirement) => requirement.id === "unspecified-electives").minimumCredits, 23);
+  const categoryMinimums = catalog.requirements.reduce((sum, requirement) => {
+    if (requirement.minimumCredits != null) return sum + requirement.minimumCredits;
+    if (requirement.type === "chooseOne") {
+      return sum + courseById.get(requirement.courseIds[0]).credits;
+    }
+    if (requirement.type === "oneOfOptions") {
+      return sum + Math.min(...requirement.options.map((option) =>
+        option.minimumCredits ?? option.courseIds.reduce((credits, id) => credits + courseById.get(id).credits, 0),
+      ));
+    }
+    return sum;
+  }, 0);
+  assert.equal(categoryMinimums, 120);
+  const experientialRule = catalog.requirements.find((requirement) => requirement.id === "experiential-learning");
+  const noRecords = new Map();
+  const noProgress = evaluateRequirement(experientialRule, new Set(["CSE397"]), noRecords, {}, catalog);
+  assert.equal(noProgress.status, "complete");
+  assert.equal(noProgress.selectedOption, "option-b");
+  assert.equal(noProgress.options.find((option) => option.id === "option-a").complete, false);
 });
 
-test("choose-one, at-least-credit, manual GE, repeatable, and 120-credit rules calculate deterministically", () => {
+test("alternative, credit-minimum, repeatable, GE, and elective requirements calculate deterministically", () => {
   const catalog = loadCatalog();
   const records = [
     { courseId: "CSE398", credits: 4, passFail: "pass" },
     { courseId: "CSE399R", credits: 6, passFail: "pass", attempts: 3 },
     { courseId: "CSE450", credits: 3, passFail: "pass" },
+    { courseId: "DS460", credits: 3, passFail: "pass" },
   ];
   const user = {
-    completedCourseIds: ["CSE398", "CSE399R", "CSE450"],
+    completedCourseIds: ["CSE398", "CSE399R", "CSE450", "DS460"],
     courseRecords: records,
-    manualRequirementChecks: { "ge-placeholder-writing": true },
-    extraCoursework: [{ id: "extra-1", title: "Student-confirmed university course", credits: 4, creditEligibility: "student_confirmed" }],
+    extraCoursework: [{
+      id: "extra-1",
+      title: "Student-confirmed university course",
+      credits: 4,
+      creditEligibility: "student_confirmed",
+      requirementCredits: { "general-education-credits": 2, "unspecified-electives": 2 },
+    }],
   };
   const recordMap = new Map(records.map((record) => [record.courseId, record]));
   const experiential = evaluateRequirement(
-    catalog.requirements.find((requirement) => requirement.id === "experiential-option-a-placeholder"),
+    catalog.requirements.find((requirement) => requirement.id === "experiential-learning"),
     new Set(user.completedCourseIds),
     recordMap,
-    user.manualRequirementChecks,
+    {},
+    catalog,
+    user,
   );
   assert.equal(experiential.complete, true);
-  assert.equal(experiential.countedCredits, 9);
-  const choice = evaluateRequirement(
-    catalog.requirements.find((requirement) => requirement.id === "upper-elective-choice-placeholder"),
+  assert.equal(experiential.selectedOption, "option-a");
+  const advanced = evaluateRequirement(
+    catalog.requirements.find((requirement) => requirement.id === "advanced-topics"),
     new Set(user.completedCourseIds),
     recordMap,
-    user.manualRequirementChecks,
+    {},
+    catalog,
+    user,
   );
-  assert.equal(choice.status, "complete");
+  assert.equal(advanced.status, "complete");
   const ge = evaluateRequirement(
-    catalog.requirements.find((requirement) => requirement.id === "ge-manual-placeholder"),
+    catalog.requirements.find((requirement) => requirement.id === "general-education-credits"),
     new Set(),
     recordMap,
-    user.manualRequirementChecks,
+    {},
+    catalog,
+    user,
   );
   assert.equal(ge.status, "incomplete");
-  assert.equal(ge.completedCount, 1);
-  assert.equal(calculateUniqueCreditTotal(user, catalog), 17);
+  assert.equal(ge.completedCount, 2);
+  const electives = evaluateRequirement(
+    catalog.requirements.find((requirement) => requirement.id === "unspecified-electives"),
+    new Set(),
+    recordMap,
+    {},
+    catalog,
+    user,
+  );
+  assert.equal(electives.completedCount, 2);
+  assert.equal(calculateUniqueCreditTotal(user, catalog), 20);
 });
 
-test("semester plans, manual checks, variable credits, repeatables, and extra coursework persist", async () => {
+test("CSE398 experiential option requires at least 3 counted credits", () => {
+  const catalog = loadCatalog();
+  const requirement = catalog.requirements.find((item) => item.id === "experiential-learning");
+  for (const credits of [1, 2]) {
+    const records = new Map([["CSE398", { courseId: "CSE398", credits, passFail: "pass" }]]);
+    const status = evaluateRequirement(requirement, new Set(["CSE398"]), records, {}, catalog);
+    assert.equal(status.status, "incomplete", `${credits} CSE398 credits must not satisfy Option A`);
+    assert.equal(status.countedCredits, credits);
+    assert.equal(status.totalCount, 3);
+  }
+  for (const credits of [3, 4]) {
+    const qualifyingOption = evaluateRequirement(
+      requirement,
+      new Set(["CSE398"]),
+      new Map([["CSE398", { courseId: "CSE398", credits, passFail: "pass" }]]),
+      {},
+      catalog,
+    );
+    assert.equal(qualifyingOption.status, "complete", `${credits} CSE398 credits should satisfy Option A`);
+    assert.equal(qualifyingOption.selectedOption, "option-a");
+  }
+  const failedOption = evaluateRequirement(
+    requirement,
+    new Set(),
+    new Map([["CSE398", { courseId: "CSE398", credits: 3, passFail: "fail" }]]),
+    {},
+    catalog,
+  );
+  assert.notEqual(failedOption.status, "complete");
+});
+
+test("generated semester drafts follow known prerequisites and report unscheduled requirement gaps", () => {
+  const catalog = loadCatalog();
+  const student = {
+    completedCourseIds: [],
+    courseRecords: [],
+    prerequisiteInputs: {},
+    completedPrerequisiteCourseIds: [],
+  };
+  const draft = generateSemesterPlan(student, {
+    startSemester: "Fall 2027",
+    maxCredits: 15,
+    choices: {
+      "math-choice": "MATH112X",
+      "experiential-learning": "option-b",
+    },
+  }, catalog);
+  const termFor = (courseId) => draft.semesters.findIndex((semester) =>
+    semester.courses.some((course) => course.courseId === courseId),
+  );
+  assert.equal(draft.status, "provisional");
+  assert.equal(draft.semesters[0].name, "Fall 2027");
+  assert.ok(draft.semesters.every((semester) => semester.credits <= 15));
+  assert.ok(termFor("CSE110") < termFor("CSE111"));
+  assert.ok(termFor("CSE111") < termFor("CSE210"));
+  assert.ok(termFor("CSE210") < termFor("CSE212"));
+  assert.ok(termFor("CSE210") < termFor("CSE280"));
+  assert.ok(termFor("WDD130") < termFor("WDD131"));
+  assert.ok(termFor("WDD130") < termFor("CSE199R"));
+  const mathSupportTerm = termFor("MATH109");
+  assert.ok(mathSupportTerm >= 0);
+  assert.ok(mathSupportTerm < termFor("MATH112X"));
+  assert.ok(draft.semesters[mathSupportTerm].courses
+    .some((course) => course.courseId === "MATH109" && course.isPrerequisiteOnly));
+  assert.ok(draft.unplannedRequirements.some((item) =>
+    item.requirementId === "general-education-credits" && item.remainingCredits === 39,
+  ));
+  assert.ok(draft.unplannedRequirements.some((item) =>
+    item.requirementId === "unspecified-electives" && item.remainingCredits === 23,
+  ));
+  assert.ok(draft.semesters.flatMap((semester) => semester.courses)
+    .filter((course) => course.courseId === "CSE450" || course.courseId === "CSE481")
+    .every((course) => course.requirementIds.includes("advanced-topics")));
+
+  const scoreEligible = generateSemesterPlan({
+    ...student,
+    prerequisiteInputs: { actScore: 27 },
+  }, {
+    startSemester: "Winter 2028",
+    maxCredits: 15,
+    choices: { "math-choice": "MATH112X", "experiential-learning": "option-b" },
+  }, catalog);
+  assert.ok(scoreEligible.semesters.some((semester) =>
+    semester.courses.some((course) => course.courseId === "MATH112X"),
+  ));
+
+  const courseEligible = generateSemesterPlan({
+    ...student,
+    completedPrerequisiteCourseIds: ["MATH109", "CHEM105"],
+  }, {
+    startSemester: "Winter 2028",
+    maxCredits: 15,
+    choices: { "math-choice": "MATH119", "experiential-learning": "option-b" },
+  }, catalog);
+  assert.ok(courseEligible.semesters.some((semester) =>
+    semester.courses.some((course) => course.courseId === "MATH119"),
+  ));
+  assert.equal(courseEligible.semesters.flatMap((semester) => semester.courses)
+    .some((course) => course.courseId === "MATH112X"), false);
+});
+
+test("prerequisite inputs are account-scoped and generated plans save through the existing plan flow", async () => {
+  const student = await register("Plan Demo", "plan-demo@example.test");
+  const savedInputs = await request("/api/prerequisite-inputs", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({ scores: { lucTestScore: 110 }, completedCourses: ["MATH109"] }),
+  });
+  assert.equal(savedInputs.status, 200);
+  const dashboard = await savedInputs.json();
+  assert.equal(dashboard.prerequisiteInputs.lucTestScore, 110);
+  assert.deepEqual(dashboard.completedPrerequisiteCourseIds, ["MATH109"]);
+
+  const invalidInput = await request("/api/prerequisite-inputs", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({ scores: { actScore: 40 }, completedCourses: [] }),
+  });
+  assert.equal(invalidInput.status, 400);
+
+  const generated = await request("/api/plan/generate", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      startSemester: "Winter 2028",
+      maxCredits: 15,
+      choices: { "math-choice": "MATH112X", "experiential-learning": "option-b" },
+    }),
+  });
+  assert.equal(generated.status, 200);
+  const draft = (await generated.json()).draft;
+  assert.ok(draft.semesters.some((semester) =>
+    semester.courses.some((course) => course.courseId === "CSE111"),
+  ));
+  assert.ok(draft.semesters.flatMap((semester) => semester.courses)
+    .filter((course) => course.courseId === "CSE111")
+    .every((course) => course.needsPrerequisiteReview));
+  const persisted = await request("/api/plan", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      semesters: draft.semesters.map((semester) => ({
+        name: semester.name,
+        courseIds: semester.courses.map((course) => course.courseId),
+      })),
+    }),
+  });
+  assert.equal(persisted.status, 200);
+  const restored = await request("/api/plan", student.cookie);
+  assert.equal((await restored.json()).plan.length, draft.semesters.length);
+
+  await request("/api/prerequisite-inputs", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({ scores: { lucTestScore: null }, completedCourses: [] }),
+  });
+  const prerequisiteDraftResponse = await request("/api/plan/generate", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      startSemester: "Next draft",
+      maxCredits: 15,
+      choices: { "math-choice": "MATH112X", "experiential-learning": "option-b" },
+    }),
+  });
+  const prerequisiteDraft = (await prerequisiteDraftResponse.json()).draft;
+  assert.ok(prerequisiteDraft.semesters.some((semester) =>
+    semester.courses.some((course) => course.courseId === "MATH109" && course.isPrerequisiteOnly),
+  ));
+  await request("/api/plan", student.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      semesters: prerequisiteDraft.semesters.map((semester) => ({
+        name: semester.name,
+        courseIds: semester.courses.map((course) => course.courseId),
+        courseCredits: Object.fromEntries(semester.courses.map((course) => [course.courseId, course.credits])),
+      })),
+    }),
+  });
+  const prerequisitePlan = await request("/api/plan", student.cookie);
+  const savedPrerequisite = (await prerequisitePlan.json()).plan
+    .flatMap((semester) => semester.courseIds.map((courseId) => ({
+      courseId,
+      credits: semester.courseCredits[courseId],
+    })))
+    .find((course) => course.courseId === "MATH109");
+  assert.deepEqual(savedPrerequisite, { courseId: "MATH109", credits: 5 });
+
+  const other = await register("Other Student", "other-plan@example.test");
+  const otherDashboard = await request("/api/dashboard", other.cookie);
+  const otherData = await otherDashboard.json();
+  assert.deepEqual(otherData.prerequisiteInputs, {});
+  assert.deepEqual(otherData.completedPrerequisiteCourseIds, []);
+});
+
+test("semester plans, variable credits, repeatables, and extra requirement-credit allocations persist", async () => {
   const { cookie } = await register("Ada Plan", "ada-plan@example.test");
 
   const internship = await request("/api/courses", cookie, {
@@ -356,21 +620,34 @@ test("semester plans, manual checks, variable credits, repeatables, and extra co
   });
   assert.equal(fourthAttempt.status, 409);
 
-  const manual = await request("/api/manual-checks", cookie, {
-    method: "POST",
-    body: JSON.stringify({ checks: { "ge-placeholder-writing": true } }),
-  });
-  assert.equal(manual.status, 200);
-
   const extra = await request("/api/extra-coursework", cookie, {
     method: "POST",
     body: JSON.stringify({
-      courses: [{ id: "extra-1", title: "Student-confirmed elective", credits: 4 }],
+      courses: [{
+        id: "extra-1",
+        title: "Student-confirmed elective",
+        credits: 4,
+        requirementCredits: { "general-education-credits": 1, "unspecified-electives": 2 },
+      }],
     }),
   });
   assert.equal(extra.status, 200);
   const extraData = await extra.json();
   assert.equal(extraData.summary.completedCredits, 14);
+  assert.equal(extraData.requirements.find((item) => item.id === "general-education-credits").completedCount, 1);
+  assert.equal(extraData.requirements.find((item) => item.id === "unspecified-electives").completedCount, 2);
+
+  const overAllocated = await request("/api/extra-coursework", cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      courses: [{
+        title: "Over-allocated course",
+        credits: 2,
+        requirementCredits: { "general-education-credits": 2, "unspecified-electives": 1 },
+      }],
+    }),
+  });
+  assert.equal(overAllocated.status, 400);
 
   const plan = await request("/api/plan", cookie, {
     method: "POST",
@@ -380,7 +657,11 @@ test("semester plans, manual checks, variable credits, repeatables, and extra co
   });
   assert.equal(plan.status, 200);
   const savedPlan = await request("/api/plan", cookie);
-  assert.deepEqual((await savedPlan.json()).plan, [{ name: "Fall 2026", courseIds: ["CSE397", "CSE450"] }]);
+  assert.deepEqual((await savedPlan.json()).plan, [{
+    name: "Fall 2026",
+    courseIds: ["CSE397", "CSE450"],
+    courseCredits: { CSE397: 3, CSE450: 3 },
+  }]);
 });
 
 test("student data routes require authentication and reject cross-account access", async () => {
@@ -392,6 +673,8 @@ test("student data routes require authentication and reject cross-account access
     ["/api/courses", "POST"],
     ["/api/plan", "GET"],
     ["/api/plan", "POST"],
+    ["/api/plan/generate", "POST"],
+    ["/api/prerequisite-inputs", "POST"],
     ["/api/manual-checks", "POST"],
     ["/api/extra-coursework", "POST"],
     ["/api/conversations", "GET"],
@@ -416,16 +699,15 @@ test("student data routes require authentication and reject cross-account access
   });
   assert.equal(ownerPlan.status, 200);
 
-  const ownerChecks = await request("/api/manual-checks", owner.cookie, {
-    method: "POST",
-    body: JSON.stringify({ checks: { "ge-placeholder-writing": true } }),
-  });
-  assert.equal(ownerChecks.status, 200);
-
   const ownerExtra = await request("/api/extra-coursework", owner.cookie, {
     method: "POST",
     body: JSON.stringify({
-      courses: [{ id: "owner-extra", title: "Owner university course", credits: 3 }],
+      courses: [{
+        id: "owner-extra",
+        title: "Owner university course",
+        credits: 3,
+        requirementCredits: { "general-education-credits": 2 },
+      }],
     }),
   });
   assert.equal(ownerExtra.status, 200);
@@ -444,7 +726,8 @@ test("student data routes require authentication and reject cross-account access
   assert.equal(otherData.courses.find((course) => course.id === "CSE397").completed, false);
   assert.deepEqual(otherData.plan, []);
   assert.deepEqual(otherData.manualRequirementChecks, {});
-  assert.equal(otherData.extraCoursework, undefined);
+  assert.deepEqual(otherData.extraCoursework, []);
+  assert.equal(otherData.requirements.find((item) => item.id === "general-education-credits").completedCount, 0);
 
   const otherPlan = await request("/api/plan", other.cookie);
   assert.equal(otherPlan.status, 200);
@@ -465,6 +748,10 @@ test("student data routes require authentication and reject cross-account access
   const ownerData = await ownerDashboard.json();
   assert.equal(ownerData.summary.completedCredits, 6);
   assert.equal(ownerData.courses.find((course) => course.id === "CSE397").completed, true);
-  assert.deepEqual(ownerData.plan, [{ name: "Fall 2026", courseIds: ["CSE397"] }]);
-  assert.equal(ownerData.manualRequirementChecks["ge-placeholder-writing"], true);
+  assert.deepEqual(ownerData.plan, [{
+    name: "Fall 2026",
+    courseIds: ["CSE397"],
+    courseCredits: { CSE397: 3 },
+  }]);
+  assert.equal(ownerData.requirements.find((item) => item.id === "general-education-credits").completedCount, 2);
 });

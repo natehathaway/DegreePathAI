@@ -12,6 +12,24 @@ const cookieName = "degreepath_session";
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const catalogPath = path.join(root, "data", "catalogs", "byui-computer-science-2026-2027.json");
 
+function validatePrerequisiteRule(rule, courseId, courseIdSet, externalCourseIdSet, scoreInputById) {
+  if (!rule || typeof rule !== "object") {
+    throw new Error(`Catalog course ${courseId} has an invalid prerequisite rule.`);
+  }
+  if (rule.type === "course" && courseIdSet.has(rule.courseId)) return;
+  if (rule.type === "externalCourse" && externalCourseIdSet.has(rule.courseId)) return;
+  const scoreInput = scoreInputById.get(rule.inputId);
+  if (rule.type === "score" && scoreInput
+      && Number.isFinite(rule.minimum) && rule.minimum >= 0 && rule.minimum <= scoreInput.maximum) return;
+  if (["allOf", "anyOf"].includes(rule.type) && Array.isArray(rule.rules) && rule.rules.length > 0) {
+    for (const child of rule.rules) {
+      validatePrerequisiteRule(child, courseId, courseIdSet, externalCourseIdSet, scoreInputById);
+    }
+    return;
+  }
+  throw new Error(`Catalog course ${courseId} has an invalid prerequisite rule.`);
+}
+
 export function loadCatalog(filePath = catalogPath) {
   const catalog = JSON.parse(readFileSync(filePath, "utf8"));
   if (!catalog.catalog || typeof catalog.catalog.catalogYear !== "string" || !catalog.catalog.catalogYear.trim()) {
@@ -28,6 +46,27 @@ export function loadCatalog(filePath = catalogPath) {
     throw new Error("Degree catalog contains duplicate course IDs.");
   }
   const courseIdSet = new Set(courseIds);
+  const externalCourses = catalog.prerequisiteOnlyCourses ?? [];
+  if (!Array.isArray(externalCourses)) throw new Error("Prerequisite-only courses must be an array.");
+  const externalCourseIds = externalCourses.map((course) => course?.id);
+  if (externalCourseIds.some((id) => typeof id !== "string" || !id.trim())
+      || new Set(externalCourseIds).size !== externalCourseIds.length
+      || externalCourses.some((course) => typeof course.title !== "string" || !course.title.trim()
+        || courseIdSet.has(course.id))) {
+    throw new Error("Prerequisite-only courses must have unique, non-empty IDs.");
+  }
+  const scoreInputs = catalog.prerequisiteScoreInputs ?? [];
+  if (!Array.isArray(scoreInputs)) throw new Error("Prerequisite score inputs must be an array.");
+  const scoreInputIds = scoreInputs.map((input) => input?.id);
+  if (scoreInputIds.some((id) => typeof id !== "string" || !id.trim())
+      || new Set(scoreInputIds).size !== scoreInputIds.length
+      || scoreInputs.some((input) => typeof input.label !== "string" || !input.label.trim()
+        || !Number.isInteger(input.minimum) || !Number.isInteger(input.maximum)
+        || input.minimum < 0 || input.maximum < input.minimum)) {
+    throw new Error("Prerequisite score inputs have invalid definitions.");
+  }
+  const externalCourseIdSet = new Set(externalCourseIds);
+  const scoreInputById = new Map(scoreInputs.map((input) => [input.id, input]));
   for (const course of catalog.courses) {
     if (typeof course.title !== "string" || !course.title.trim()) {
       throw new Error(`Catalog course ${course.id} is missing a title.`);
@@ -46,6 +85,9 @@ export function loadCatalog(filePath = catalogPath) {
     for (const prerequisiteId of course.prerequisiteCourseIds ?? []) {
       if (!courseIdSet.has(prerequisiteId)) throw new Error(`Unknown prerequisite course: ${prerequisiteId}`);
     }
+    if (course.prerequisiteRule) {
+      validatePrerequisiteRule(course.prerequisiteRule, course.id, courseIdSet, externalCourseIdSet, scoreInputById);
+    }
   }
   const requirementIds = catalog.requirements.map((requirement) => requirement?.id);
   if (requirementIds.some((id) => typeof id !== "string" || !id.trim())
@@ -58,14 +100,16 @@ export function loadCatalog(filePath = catalogPath) {
         || typeof requirement.category !== "string" || !requirement.category.trim()) {
       throw new Error(`Requirement ${requirement.id} must have a title and category.`);
     }
-    if (!["all", "chooseOne", "chooseN", "atLeastCredits", "manualChecklist"].includes(requirement.type)) {
+    if (!["all", "chooseOne", "chooseN", "atLeastCredits", "manualChecklist", "oneOfOptions"].includes(requirement.type)) {
       throw new Error(`Requirement ${requirement.id} has unsupported rule type: ${requirement.type}`);
     }
     if (requirement.courseIds != null && !Array.isArray(requirement.courseIds)) {
       throw new Error(`Requirement ${requirement.id} has invalid course IDs.`);
     }
-    if (requirement.type !== "manualChecklist"
-        && (!Array.isArray(requirement.courseIds) || requirement.courseIds.length === 0)) {
+    const hasCourseCreditSource = requirement.type === "atLeastCredits"
+      && requirement.creditSource === "student_confirmed_extra_coursework";
+    if (requirement.type !== "manualChecklist" && requirement.type !== "oneOfOptions"
+        && (!Array.isArray(requirement.courseIds) || (!requirement.courseIds.length && !hasCourseCreditSource))) {
       throw new Error(`Requirement ${requirement.id} must reference at least one course.`);
     }
     if (new Set(requirement.courseIds ?? []).size !== (requirement.courseIds ?? []).length) {
@@ -85,6 +129,38 @@ export function loadCatalog(filePath = catalogPath) {
     }
     if (requirement.type === "atLeastCredits" && (!Number.isFinite(requirement.minimumCredits) || requirement.minimumCredits <= 0)) {
       throw new Error(`Requirement ${requirement.id} must have a positive minimumCredits value.`);
+    }
+    if (requirement.type === "oneOfOptions") {
+      if (!Array.isArray(requirement.options) || requirement.options.length < 2) {
+        throw new Error(`Requirement ${requirement.id} must contain at least two options.`);
+      }
+      const optionIds = new Set();
+      for (const option of requirement.options) {
+        if (typeof option.id !== "string" || !option.id.trim() || optionIds.has(option.id)
+            || typeof option.label !== "string" || !option.label.trim()
+            || !Array.isArray(option.courseIds) || option.courseIds.length === 0) {
+          throw new Error(`Requirement ${requirement.id} contains an invalid option.`);
+        }
+        optionIds.add(option.id);
+        if (new Set(option.courseIds).size !== option.courseIds.length) {
+          throw new Error(`Requirement ${requirement.id}, option ${option.id} contains duplicate course IDs.`);
+        }
+        for (const courseId of option.courseIds) {
+          if (!courseIdSet.has(courseId)) throw new Error(`Requirement ${requirement.id} references unknown course ${courseId}`);
+        }
+        if (option.minimumCredits != null) {
+          if (!Number.isFinite(option.minimumCredits) || option.minimumCredits <= 0) {
+            throw new Error(`Requirement ${requirement.id}, option ${option.id} must have a positive minimumCredits value.`);
+          }
+          const maximumCredits = option.courseIds.reduce((sum, courseId) => {
+            const credits = catalog.courses.find((course) => course.id === courseId).credits;
+            return sum + (typeof credits === "number" ? credits : credits.maximum);
+          }, 0);
+          if (option.minimumCredits > maximumCredits) {
+            throw new Error(`Requirement ${requirement.id}, option ${option.id} cannot reach its minimumCredits value.`);
+          }
+        }
+      }
     }
     if (requirement.type === "manualChecklist") {
       if (!Array.isArray(requirement.items) || requirement.items.length === 0) {
@@ -248,32 +324,115 @@ export function calculateUniqueCreditTotal(user, degreeCatalog = catalog) {
   return total;
 }
 
-export function evaluateRequirement(requirement, completed, records, manualChecks, degreeCatalog = catalog) {
-  const courseIds = requirement.courseIds ?? [];
+function evaluatePrerequisiteRule(rule, completed, userData, degreeCatalog) {
+  const enteredPrerequisites = userData.prerequisiteInputs ?? {};
+  const completedExternalCourses = new Set(userData.completedPrerequisiteCourseIds ?? []);
+  if (rule.type === "course") {
+    const satisfied = completed.has(rule.courseId);
+    return { satisfied, reasons: satisfied ? [] : [`Complete ${rule.courseId}`] };
+  }
+  if (rule.type === "externalCourse") {
+    const satisfied = completedExternalCourses.has(rule.courseId);
+    const title = degreeCatalog.prerequisiteOnlyCourses?.find((course) => course.id === rule.courseId)?.title;
+    return { satisfied, reasons: satisfied ? [] : [`Confirm ${rule.courseId}${title ? ` (${title})` : ""} completed`] };
+  }
+  if (rule.type === "score") {
+    const input = degreeCatalog.prerequisiteScoreInputs?.find((item) => item.id === rule.inputId);
+    const score = Number(enteredPrerequisites[rule.inputId]);
+    const satisfied = Number.isFinite(score) && score >= rule.minimum;
+    return {
+      satisfied,
+      reasons: satisfied ? [] : [`Enter ${input?.label ?? rule.inputId} of at least ${rule.minimum}`],
+    };
+  }
+  const results = rule.rules.map((child) =>
+    evaluatePrerequisiteRule(child, completed, userData, degreeCatalog),
+  );
+  if (rule.type === "allOf") {
+    return {
+      satisfied: results.every((result) => result.satisfied),
+      reasons: results.flatMap((result) => result.reasons),
+    };
+  }
+  if (results.some((result) => result.satisfied)) return { satisfied: true, reasons: [] };
+  return {
+    satisfied: false,
+    reasons: [`Satisfy one prerequisite path: ${results.map((result) => result.reasons.join(" and ")).join(" or ")}`],
+  };
+}
+
+function coursePrerequisiteEvaluation(course, completed, userData, degreeCatalog) {
+  let result;
+  if (course.prerequisiteRule) {
+    result = evaluatePrerequisiteRule(course.prerequisiteRule, completed, userData, degreeCatalog);
+  } else {
+    const unmetPrerequisites = (course.prerequisiteCourseIds ?? []).filter((id) => !completed.has(id));
+    result = {
+      satisfied: unmetPrerequisites.length === 0,
+      reasons: unmetPrerequisites.map((id) => `Complete ${id}`),
+    };
+  }
+  return {
+    ...result,
+    unknown: (course.prerequisiteStatus ?? "not_supplied") !== "verified",
+    hasRule: Boolean(course.prerequisiteRule || (course.prerequisiteCourseIds ?? []).length),
+  };
+}
+
+function describePrerequisiteRule(rule, degreeCatalog) {
+  if (rule.type === "course") return rule.courseId;
+  if (rule.type === "externalCourse") {
+    const course = degreeCatalog.prerequisiteOnlyCourses?.find((item) => item.id === rule.courseId);
+    return course ? `${course.id} (${course.title})` : rule.courseId;
+  }
+  if (rule.type === "score") {
+    const input = degreeCatalog.prerequisiteScoreInputs?.find((item) => item.id === rule.inputId);
+    return `${input?.label ?? rule.inputId} ≥ ${rule.minimum}`;
+  }
+  const connector = rule.type === "allOf" ? " and " : " or ";
+  return rule.rules.map((child) => {
+    const description = describePrerequisiteRule(child, degreeCatalog);
+    return ["allOf", "anyOf"].includes(child.type) && child.type !== rule.type
+      ? `(${description})`
+      : description;
+  }).join(connector);
+}
+
+export function evaluateRequirement(requirement, completed, records, manualChecks, degreeCatalog = catalog, userData = {}) {
+  const optionCourseIds = requirement.type === "oneOfOptions"
+    ? requirement.options.flatMap((option) => option.courseIds)
+    : [];
+  const courseIds = [...new Set([...(requirement.courseIds ?? []), ...optionCourseIds])];
   const completedIds = courseIds.filter((courseId) => completed.has(courseId));
   const courseById = new Map(degreeCatalog.courses.map((course) => [course.id, course]));
   const courseProgress = courseIds.map((courseId) => {
     const course = courseById.get(courseId);
-    const unmetPrerequisites = (course?.prerequisiteCourseIds ?? []).filter((id) => !completed.has(id));
+    const prerequisiteResult = course
+      ? coursePrerequisiteEvaluation(course, completed, userData, degreeCatalog)
+      : { satisfied: false, reasons: [], unknown: true };
     return {
       courseId,
       completed: completed.has(courseId),
-      unmetPrerequisites,
-      available: completed.has(courseId) || unmetPrerequisites.length === 0,
+      unmetPrerequisites: prerequisiteResult.reasons,
+      prerequisiteStatus: course?.prerequisiteStatus ?? "not_supplied",
+      prerequisiteNeedsReview: prerequisiteResult.unknown,
+      available: completed.has(courseId) || prerequisiteResult.satisfied || !prerequisiteResult.hasRule,
     };
   });
   let completedCount = 0;
   let countedCredits = 0;
   let complete = false;
   let blocked = false;
+  let selectedOption = null;
+  let evaluatedOptions = null;
 
   if (requirement.type === "all") {
     completedCount = completedIds.length;
     complete = courseIds.length > 0 && completedCount === courseIds.length;
   } else if (requirement.type === "chooseOne" || requirement.type === "chooseN") {
     const needed = requirement.choose ?? (requirement.type === "chooseOne" ? 1 : 0);
-    completedCount = completedIds.length;
-    complete = completedCount >= needed;
+    completedCount = Math.min(completedIds.length, needed);
+    complete = completedIds.length >= needed;
     blocked = !complete && completedCount + courseProgress.filter((item) => !item.completed && item.available).length < needed;
   } else if (requirement.type === "atLeastCredits") {
     for (const courseId of courseIds) {
@@ -286,6 +445,12 @@ export function evaluateRequirement(requirement, completed, records, manualCheck
       if (cap != null) credits = Math.min(credits, cap);
       countedCredits += credits;
     }
+    if (requirement.creditSource === "student_confirmed_extra_coursework") {
+      countedCredits += (userData.extraCoursework ?? []).reduce(
+        (sum, course) => sum + Number(course.requirementCredits?.[requirement.id] ?? 0),
+        0,
+      );
+    }
     countedCredits = Number(countedCredits.toFixed(2));
     completedCount = countedCredits;
     complete = countedCredits >= (requirement.minimumCredits ?? 0);
@@ -297,19 +462,65 @@ export function evaluateRequirement(requirement, completed, records, manualCheck
         const cap = requirement.countableCourseIdCaps?.[item.courseId];
         return sum + (cap == null ? maxCredits : Math.min(maxCredits, cap));
       }, 0);
-      blocked = countedCredits + availableCredits < requirement.minimumCredits;
+      blocked = requirement.creditSource == null && countedCredits + availableCredits < requirement.minimumCredits;
     }
   } else if (requirement.type === "manualChecklist") {
     const items = requirement.items ?? [];
     completedCount = items.filter((item) => manualChecks[item.id] === true).length;
     complete = items.length > 0 && completedCount === items.length;
+  } else if (requirement.type === "oneOfOptions") {
+    const optionResults = requirement.options.map((option) => {
+      const completedOptionCourses = option.courseIds.filter((courseId) => completed.has(courseId));
+      const missingCourses = option.courseIds.filter((courseId) => !completed.has(courseId));
+      const optionCountedCredits = completedOptionCourses.reduce((sum, courseId) => {
+        const course = courseById.get(courseId);
+        const cap = requirement.countableCourseIdCaps?.[courseId];
+        const credits = courseCountedCredits(course, records.get(courseId));
+        return sum + (cap == null ? credits : Math.min(credits, cap));
+      }, 0);
+      const requiredCredits = option.minimumCredits ?? 0;
+      const available = missingCourses.every((courseId) => {
+        const course = courseById.get(courseId);
+        const prerequisiteResult = course
+          ? coursePrerequisiteEvaluation(course, completed, userData, degreeCatalog)
+          : { satisfied: false, unknown: false };
+        return prerequisiteResult.satisfied || !prerequisiteResult.hasRule;
+      });
+      return {
+        ...option,
+        completedCount: completedOptionCourses.length,
+        totalCount: option.courseIds.length,
+        countedCredits: Number(optionCountedCredits.toFixed(2)),
+        requiredCredits,
+        complete: completedOptionCourses.length === option.courseIds.length && optionCountedCredits >= requiredCredits,
+        available,
+      };
+    });
+    const completedOption = optionResults.find((option) => option.complete);
+    selectedOption = completedOption ?? [...optionResults]
+      .sort((left, right) => {
+        const leftProgress = left.requiredCredits
+          ? Math.min(left.countedCredits / left.requiredCredits, 1)
+          : left.completedCount / left.totalCount;
+        const rightProgress = right.requiredCredits
+          ? Math.min(right.countedCredits / right.requiredCredits, 1)
+          : right.completedCount / right.totalCount;
+        return rightProgress - leftProgress;
+      })[0];
+    countedCredits = selectedOption.countedCredits;
+    completedCount = selectedOption.requiredCredits ? selectedOption.countedCredits : selectedOption.completedCount;
+    complete = Boolean(completedOption);
+    blocked = !complete && !optionResults.some((option) => option.available);
+    evaluatedOptions = optionResults;
   }
 
   if (requirement.type === "all" && !complete) {
     blocked = courseProgress.some((item) => !item.completed && !item.available);
   }
   const unmetPrerequisites = courseProgress.flatMap((item) => item.completed ? [] : item.unmetPrerequisites);
-  const totalCount = requirement.type === "atLeastCredits"
+  const totalCount = requirement.type === "oneOfOptions"
+    ? selectedOption?.requiredCredits || selectedOption?.totalCount || 0
+    : requirement.type === "atLeastCredits"
     ? requirement.minimumCredits
     : requirement.type === "manualChecklist"
       ? (requirement.items ?? []).length
@@ -321,11 +532,13 @@ export function evaluateRequirement(requirement, completed, records, manualCheck
 
   return {
     ...requirement,
+    ...(evaluatedOptions ? { options: evaluatedOptions } : {}),
     courseProgress,
     completedCount,
     countedCredits,
     totalCount,
     complete,
+    selectedOption: selectedOption?.id ?? null,
     status: complete ? "complete" : blocked ? "blocked" : "incomplete",
     unmetPrerequisites: [...new Set(unmetPrerequisites)],
   };
@@ -336,17 +549,27 @@ function dashboardFor(user) {
   const completed = new Set((user.completedCourseIds ?? []).filter((courseId) => records.get(courseId)?.passFail !== "fail"));
   const courseList = courses.map((course) => {
     const record = records.get(course.id);
+    const prerequisiteEvaluation = coursePrerequisiteEvaluation(course, completed, user, catalog);
     return {
       ...course,
       prerequisites: course.prerequisiteCourseIds ?? [],
+      prerequisiteNotes: course.prerequisiteRule
+        ? [describePrerequisiteRule(course.prerequisiteRule, catalog)]
+        : course.prerequisiteNotes ?? [],
+      prerequisiteStatus: course.prerequisiteStatus ?? "not_supplied",
+      prerequisiteNeedsReview: prerequisiteEvaluation.unknown,
+      unmetPrerequisites: prerequisiteEvaluation.reasons,
       completed: completed.has(course.id),
-      canComplete: (course.prerequisiteCourseIds ?? []).every((id) => completed.has(id)),
+      canComplete: course.prerequisiteStatus === "verified"
+        && prerequisiteEvaluation.satisfied,
       recordedCredits: typeof course.credits === "number" ? course.credits : record?.credits ?? null,
       passFail: record?.passFail ?? "pass",
     };
   });
   const manualChecks = user.manualRequirementChecks ?? {};
-  const requirementList = requirements.map((requirement) => evaluateRequirement(requirement, completed, records, manualChecks, catalog));
+  const requirementList = requirements.map((requirement) =>
+    evaluateRequirement(requirement, completed, records, manualChecks, catalog, user),
+  );
   const requirementsByCategory = [];
   const categoryGroups = new Map();
   for (const requirement of requirementList) {
@@ -366,24 +589,338 @@ function dashboardFor(user) {
     catalog: catalog.catalog,
     graduationCreditPolicy: catalog.graduationCreditPolicy,
     manualRequirementChecks: manualChecks,
+    extraCoursework: user.extraCoursework ?? [],
+    prerequisiteInputs: user.prerequisiteInputs ?? {},
+    completedPrerequisiteCourseIds: user.completedPrerequisiteCourseIds ?? [],
+    prerequisiteScoreInputs: catalog.prerequisiteScoreInputs ?? [],
+    prerequisiteOnlyCourses: catalog.prerequisiteOnlyCourses ?? [],
     plan: user.plan ?? [],
     summary: {
       completedCredits: countedCourseCredits,
       totalCredits: minimumCredits,
       progressPercent: Math.min(100, Math.round((countedCourseCredits / minimumCredits) * 100)),
     },
-    dataNotice: "2026-2027 course data is pending official catalog extraction and verification.",
+    dataNotice: "Catalog details were transcribed from a user-supplied excerpt and have not been independently verified.",
+  };
+}
+
+function assistantContextFor(user) {
+  const {
+    prerequisiteInputs,
+    completedPrerequisiteCourseIds,
+    prerequisiteScoreInputs,
+    prerequisiteOnlyCourses,
+    ...context
+  } = dashboardFor(user);
+  return {
+    ...context,
+    completedCourseIds: [...(user.completedCourseIds ?? [])],
+  };
+}
+
+function plannedCreditsFor(course, targetCredits = null) {
+  if (typeof course.credits === "number") return course.credits;
+  const minimum = course.credits.minimum;
+  const maximum = course.credits.maximum;
+  const target = targetCredits == null ? minimum : Math.max(minimum, targetCredits);
+  return Math.min(maximum, target);
+}
+
+export function generateSemesterPlan(user, options = {}, degreeCatalog = catalog) {
+  const startSemester = String(options.startSemester ?? "Semester 1").trim() || "Semester 1";
+  const maxCredits = Number(options.maxCredits ?? 15);
+  const choices = options.choices ?? {};
+  const records = new Map((user.courseRecords ?? []).map((record) => [record.courseId, record]));
+  const completed = new Set((user.completedCourseIds ?? [])
+    .filter((courseId) => records.get(courseId)?.passFail !== "fail"));
+  const courseById = new Map(degreeCatalog.courses.map((course) => [course.id, course]));
+  const plannedCourses = new Map();
+  const unplannedRequirements = [];
+
+  const addCourse = (courseId, requirement, targetCredits = null) => {
+    const course = courseById.get(courseId);
+    if (!course || completed.has(courseId)) return;
+    const existing = plannedCourses.get(courseId);
+    const credits = plannedCreditsFor(course, targetCredits);
+    if (existing) {
+      if (!existing.requirementIds.includes(requirement.id)) existing.requirementIds.push(requirement.id);
+      if (targetCredits != null && typeof course.credits !== "number") {
+        existing.credits = Math.min(course.credits.maximum, Math.max(existing.credits, credits));
+      }
+      return;
+    }
+    plannedCourses.set(courseId, {
+      courseId,
+      title: course.title,
+      credits,
+      requirementIds: [requirement.id],
+    });
+  };
+
+  for (const requirement of degreeCatalog.requirements) {
+    const status = evaluateRequirement(
+      requirement,
+      completed,
+      records,
+      user.manualRequirementChecks ?? {},
+      degreeCatalog,
+      user,
+    );
+    if (status.complete) continue;
+
+    if (requirement.creditSource === "student_confirmed_extra_coursework") {
+      const remainingCredits = Math.max(0, requirement.minimumCredits - (status.countedCredits ?? 0));
+      if (remainingCredits > 0) {
+        unplannedRequirements.push({
+          requirementId: requirement.id,
+          title: requirement.title,
+          remainingCredits,
+          reason: "The dataset has no course-level options for this credit pool. Add eligible coursework you have confirmed.",
+        });
+      }
+      continue;
+    }
+
+    if (requirement.type === "all") {
+      for (const courseId of requirement.courseIds) {
+        if (!completed.has(courseId)) addCourse(courseId, requirement);
+      }
+      continue;
+    }
+
+    if (requirement.type === "chooseOne" || requirement.type === "chooseN") {
+      const needed = requirement.type === "chooseOne" ? 1 : requirement.choose;
+      const remaining = Math.max(0, needed - status.completedCount);
+      const selectedIds = requirement.type === "chooseOne"
+        ? [choices[requirement.id] ?? requirement.courseIds.find((courseId) => !completed.has(courseId))]
+        : (choices[requirement.id] ?? requirement.courseIds.filter((courseId) => !completed.has(courseId))).slice(0, remaining);
+      for (const courseId of selectedIds.filter(Boolean)) addCourse(courseId, requirement);
+      continue;
+    }
+
+    if (requirement.type === "atLeastCredits") {
+      let remainingCredits = Math.max(0, requirement.minimumCredits - (status.countedCredits ?? 0));
+      for (const courseId of requirement.courseIds) {
+        if (remainingCredits <= 0) break;
+        if (completed.has(courseId)) continue;
+        const course = courseById.get(courseId);
+        const alreadyPlanned = plannedCourses.get(courseId);
+        const maximum = typeof course.credits === "number" ? course.credits : course.credits.maximum;
+        const cap = requirement.countableCourseIdCaps?.[courseId];
+        const countableMaximum = cap == null ? maximum : Math.min(maximum, cap);
+        addCourse(courseId, requirement, Math.min(remainingCredits, countableMaximum));
+        remainingCredits -= Math.min(plannedCourses.get(courseId).credits, countableMaximum);
+        if (alreadyPlanned) continue;
+      }
+      continue;
+    }
+
+    if (requirement.type === "oneOfOptions") {
+      const option = requirement.options.find((item) => item.id === choices[requirement.id])
+        ?? requirement.options[0];
+      const completedOption = option.courseIds.every((courseId) => completed.has(courseId));
+      if (completedOption && !option.minimumCredits) continue;
+      const missing = option.courseIds.filter((courseId) => !completed.has(courseId));
+      const creditsAlreadyCompleted = option.courseIds.reduce((sum, courseId) => {
+        if (!completed.has(courseId)) return sum;
+        return sum + courseCountedCredits(courseById.get(courseId), records.get(courseId));
+      }, 0);
+      let remainingOptionCredits = Math.max(0, (option.minimumCredits ?? 0) - creditsAlreadyCompleted);
+      for (const courseId of missing) {
+        const target = remainingOptionCredits > 0 ? remainingOptionCredits : null;
+        addCourse(courseId, requirement, target);
+        if (target != null) remainingOptionCredits -= plannedCourses.get(courseId).credits;
+      }
+      if (completedOption && remainingOptionCredits > 0) {
+        unplannedRequirements.push({
+          requirementId: requirement.id,
+          title: requirement.title,
+          remainingCredits: remainingOptionCredits,
+          reason: "The completed variable-credit course is below this option’s minimum; update its recorded credits if appropriate.",
+        });
+      }
+      continue;
+    }
+
+    unplannedRequirements.push({
+      requirementId: requirement.id,
+      title: requirement.title,
+      remainingCredits: null,
+      reason: "This requirement needs student-entered completion details and cannot be scheduled as a catalog course.",
+    });
+  }
+
+  const externalCourseById = new Map((degreeCatalog.prerequisiteOnlyCourses ?? [])
+    .map((course) => [course.id, course]));
+  const externalCoursesAlreadyCompleted = new Set(user.completedPrerequisiteCourseIds ?? []);
+  const solvePrerequisitePath = (rule, targetCourseId) => {
+    if (rule.type === "course") {
+      return completed.has(rule.courseId) || plannedCourses.has(rule.courseId)
+        ? { solvable: true, additions: [] }
+        : { solvable: false, additions: [] };
+    }
+    if (rule.type === "externalCourse") {
+      if (externalCoursesAlreadyCompleted.has(rule.courseId)) return { solvable: true, additions: [] };
+      const existing = plannedCourses.get(rule.courseId);
+      if (existing) return { solvable: true, additions: [] };
+      const course = externalCourseById.get(rule.courseId);
+      if (!Number.isFinite(course?.credits)) return { solvable: false, additions: [] };
+      return {
+        solvable: true,
+        additions: [{
+          courseId: course.id,
+          title: course.title,
+          credits: course.credits,
+          requirementIds: [],
+          prerequisiteForCourseIds: [targetCourseId],
+          isPrerequisiteOnly: true,
+        }],
+      };
+    }
+    if (rule.type === "score") {
+      const result = evaluatePrerequisiteRule(rule, completed, user, degreeCatalog);
+      return { solvable: result.satisfied, additions: [] };
+    }
+    const paths = rule.rules.map((child) => solvePrerequisitePath(child, targetCourseId));
+    if (rule.type === "allOf") {
+      if (paths.some((path) => !path.solvable)) return { solvable: false, additions: [] };
+      const additions = new Map();
+      for (const path of paths) {
+        for (const course of path.additions) additions.set(course.courseId, course);
+      }
+      return { solvable: true, additions: [...additions.values()] };
+    }
+    const possiblePaths = paths.filter((path) => path.solvable);
+    possiblePaths.sort((left, right) =>
+      left.additions.reduce((sum, course) => sum + course.credits, 0)
+      - right.additions.reduce((sum, course) => sum + course.credits, 0),
+    );
+    return possiblePaths[0] ?? { solvable: false, additions: [] };
+  };
+  for (const item of [...plannedCourses.values()]) {
+    const course = courseById.get(item.courseId);
+    if (!course?.prerequisiteRule) continue;
+    const solution = solvePrerequisitePath(course.prerequisiteRule, course.id);
+    if (!solution.solvable) continue;
+    for (const prerequisiteCourse of solution.additions) {
+      const existing = plannedCourses.get(prerequisiteCourse.courseId);
+      if (existing) existing.prerequisiteForCourseIds = [
+        ...new Set([...(existing.prerequisiteForCourseIds ?? []), ...prerequisiteCourse.prerequisiteForCourseIds]),
+      ];
+      else plannedCourses.set(prerequisiteCourse.courseId, prerequisiteCourse);
+    }
+  }
+
+  const pending = [...plannedCourses.values()];
+  const semesters = [];
+  const completedBeforePlan = new Set(completed);
+  const completedExternalBeforePlan = new Set(externalCoursesAlreadyCompleted);
+  for (let termIndex = 0; pending.length > 0 && termIndex < 16; termIndex += 1) {
+    const semesterCourses = [];
+    let semesterCredits = 0;
+    let foundCourse = true;
+    while (foundCourse) {
+      foundCourse = false;
+      for (let index = 0; index < pending.length; index += 1) {
+        const item = pending[index];
+        if (semesterCredits + item.credits > maxCredits) continue;
+        const course = courseById.get(item.courseId) ?? externalCourseById.get(item.courseId);
+        const prerequisiteUser = {
+          ...user,
+          completedPrerequisiteCourseIds: [...completedExternalBeforePlan],
+        };
+        const prerequisite = coursePrerequisiteEvaluation(course, completedBeforePlan, prerequisiteUser, degreeCatalog);
+        if (prerequisite.hasRule && !prerequisite.satisfied) continue;
+        semesterCourses.push({
+          ...item,
+          prerequisites: course.prerequisiteRule
+            ? [describePrerequisiteRule(course.prerequisiteRule, degreeCatalog)]
+            : course.prerequisiteCourseIds ?? [],
+          prerequisiteStatus: course.prerequisiteStatus ?? "not_supplied",
+          needsPrerequisiteReview: item.isPrerequisiteOnly || prerequisite.unknown,
+        });
+        semesterCredits += item.credits;
+        pending.splice(index, 1);
+        foundCourse = true;
+        break;
+      }
+    }
+    if (!semesterCourses.length) break;
+    semesters.push({
+      name: termIndex === 0 ? startSemester : `Semester ${termIndex + 1}`,
+      credits: Number(semesterCredits.toFixed(2)),
+      courses: semesterCourses,
+    });
+    for (const item of semesterCourses) {
+      if (item.isPrerequisiteOnly) completedExternalBeforePlan.add(item.courseId);
+      else completedBeforePlan.add(item.courseId);
+    }
+  }
+
+  const blockedCourses = pending.map((item) => {
+    const course = courseById.get(item.courseId) ?? externalCourseById.get(item.courseId);
+    const prerequisiteUser = {
+      ...user,
+      completedPrerequisiteCourseIds: [...completedExternalBeforePlan],
+    };
+    const prerequisite = coursePrerequisiteEvaluation(course, completedBeforePlan, prerequisiteUser, degreeCatalog);
+    return {
+      ...item,
+      prerequisites: course.prerequisiteRule
+        ? [describePrerequisiteRule(course.prerequisiteRule, degreeCatalog)]
+        : course.prerequisiteCourseIds ?? [],
+      unmetPrerequisites: prerequisite.reasons,
+      requirementIds: item.requirementIds,
+    };
+  });
+  for (const requirementId of new Set(blockedCourses.flatMap((item) => item.requirementIds))) {
+    if (unplannedRequirements.some((item) => item.requirementId === requirementId)) continue;
+    const blocked = blockedCourses.filter((item) => item.requirementIds.includes(requirementId));
+    const requirement = degreeCatalog.requirements.find((item) => item.id === requirementId);
+    unplannedRequirements.push({
+      requirementId,
+      title: requirement?.title ?? requirementId,
+      remainingCredits: null,
+      reason: `Prerequisites need confirmation for: ${blocked.map((item) => item.courseId).join(", ")}.`,
+    });
+  }
+  const needsPrerequisiteReview = semesters.some((semester) =>
+    semester.courses.some((course) => course.needsPrerequisiteReview),
+  );
+  const warnings = [];
+  if (needsPrerequisiteReview) {
+    warnings.push("Some scheduled courses have user-supplied or missing prerequisite data; confirm those details before relying on this sequence.");
+  }
+  if (blockedCourses.length) {
+    warnings.push("Some required courses were left out because their known prerequisite paths are not yet satisfied.");
+  }
+  if (unplannedRequirements.some((item) => item.remainingCredits > 0)) {
+    warnings.push("General Education and unspecified elective credits cannot be assigned to specific courses from the available dataset.");
+  }
+  return {
+    status: warnings.length ? "provisional" : "ready_for_review",
+    startSemester,
+    maxCreditsPerSemester: maxCredits,
+    semesters,
+    blockedCourses,
+    unplannedRequirements,
+    warnings,
   };
 }
 
 function localAnswer(question, context) {
   const remaining = context.courses.filter((course) => !course.completed);
-  const nextAvailable = remaining.find((course) => course.prerequisites.every((id) => context.completedCourseIds.includes(id)));
+  const nextAvailable = remaining.find((course) =>
+    course.prerequisiteStatus === "verified"
+      && course.prerequisites.every((id) => context.completedCourseIds.includes(id)),
+  );
   const progress = `${context.summary.completedCredits} of ${context.summary.totalCredits} catalog-credit policy credits`;
   const nextStep = nextAvailable
-    ? ` The next sample course without an unmet prerequisite is ${nextAvailable.id}: ${nextAvailable.title}.`
-    : " All courses in this fictional sample set are complete.";
-  return `Demo planning response (AI is not configured): You have completed ${progress}.${nextStep} This is based only on the prototype's fictional data and is not official BYU–Idaho advice.`;
+    ? ` The next listed course without an unmet prerequisite is ${nextAvailable.id}: ${nextAvailable.title}.`
+    : remaining.length
+      ? " I cannot identify a next eligible course because prerequisite information is incomplete or unverified."
+      : " All courses in the supplied degree dataset are complete.";
+  return `Demo planning response (AI is not configured): You have completed ${progress}.${nextStep} This is based only on the unverified user-supplied catalog excerpt and is not official BYU–Idaho advice.`;
 }
 
 export function createAssistant({ apiKey = process.env.AI_API_KEY, baseUrl = process.env.AI_BASE_URL, model = process.env.AI_MODEL } = {}) {
@@ -400,7 +937,7 @@ export function createAssistant({ apiKey = process.env.AI_API_KEY, baseUrl = pro
           messages: [
             {
               role: "system",
-              content: "You explain degree-planning possibilities using only the supplied structured context. It is fictional, unverified sample data, not official BYU–Idaho requirements. Do not invent requirements, change prerequisite or progress calculations, or imply academic approval. Clearly identify the sample-data limitation. The current question and context are the only information available; do not assume prior conversation.",
+              content: "You explain degree-planning possibilities using only the supplied structured context. The catalog excerpt is user-supplied and unverified, not official confirmed BYU–Idaho requirements. Course prerequisite data may be incomplete. Do not invent requirements, change prerequisite or progress calculations, or imply academic approval. Clearly identify the data limitation. The current question and context are the only information available; do not assume prior conversation.",
             },
             { role: "user", content: JSON.stringify({ question, degreeContext: context }) },
           ],
@@ -490,6 +1027,8 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
               passwordHash: passwordHash.toString("hex"),
               completedCourseIds: [],
               courseRecords: [],
+              prerequisiteInputs: {},
+              completedPrerequisiteCourseIds: [],
               manualRequirementChecks: {},
               extraCoursework: [],
               plan: [],
@@ -598,6 +1137,70 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
           sendJson(response, 200, dashboardFor(currentUser));
           return;
         }
+        if (pathname === "/api/prerequisite-inputs" && request.method === "POST") {
+          const body = await readBody(request);
+          const scores = body.scores ?? {};
+          const completedExternalCourses = body.completedCourses ?? [];
+          if (!scores || typeof scores !== "object" || Array.isArray(scores)
+              || !Array.isArray(completedExternalCourses)) {
+            throw new AppError(400, "Provide prerequisite scores and completed prerequisite courses.");
+          }
+          const allowedScores = new Map((catalog.prerequisiteScoreInputs ?? []).map((input) => [input.id, input]));
+          const normalizedScores = {};
+          for (const [inputId, value] of Object.entries(scores)) {
+            const definition = allowedScores.get(inputId);
+            if (!definition) throw new AppError(400, `Unknown prerequisite score: ${inputId}`);
+            if (value == null || value === "") continue;
+            const score = Number(value);
+            if (!Number.isInteger(score) || score < definition.minimum || score > definition.maximum) {
+              throw new AppError(400, `${definition.label} must be a whole number from ${definition.minimum} to ${definition.maximum}.`);
+            }
+            normalizedScores[inputId] = score;
+          }
+          const allowedExternalCourses = new Set((catalog.prerequisiteOnlyCourses ?? []).map((course) => course.id));
+          if (new Set(completedExternalCourses).size !== completedExternalCourses.length
+              || completedExternalCourses.some((courseId) => !allowedExternalCourses.has(courseId))) {
+            throw new AppError(400, "Choose only listed prerequisite courses and do not duplicate them.");
+          }
+          await store.mutate((database) => {
+            const currentUser = database.users.find((record) => record.id === user.id);
+            currentUser.prerequisiteInputs = normalizedScores;
+            currentUser.completedPrerequisiteCourseIds = completedExternalCourses;
+          });
+          const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
+          sendJson(response, 200, dashboardFor(currentUser));
+          return;
+        }
+        if (pathname === "/api/plan/generate" && request.method === "POST") {
+          const body = await readBody(request);
+          const startSemester = typeof body.startSemester === "string" ? body.startSemester.trim() : "";
+          const maxCredits = Number(body.maxCredits);
+          const choices = body.choices ?? {};
+          if (!startSemester || startSemester.length > 80) {
+            throw new AppError(400, "Enter a starting semester label of 1–80 characters.");
+          }
+          if (!Number.isInteger(maxCredits) || maxCredits < 6 || maxCredits > 24) {
+            throw new AppError(400, "Choose a whole-number semester credit limit from 6 to 24.");
+          }
+          if (!choices || typeof choices !== "object" || Array.isArray(choices)) {
+            throw new AppError(400, "Plan choices must be an object.");
+          }
+          for (const [requirementId, choice] of Object.entries(choices)) {
+            const requirement = requirements.find((item) => item.id === requirementId);
+            const allowedChoices = requirement?.type === "chooseOne"
+              ? requirement.courseIds
+              : requirement?.type === "oneOfOptions"
+                ? requirement.options.map((option) => option.id)
+                : [];
+            if (!allowedChoices.includes(choice)) {
+              throw new AppError(400, `Invalid plan choice for ${requirementId}.`);
+            }
+          }
+          sendJson(response, 200, {
+            draft: generateSemesterPlan(user, { startSemester, maxCredits, choices }, catalog),
+          });
+          return;
+        }
         if (pathname === "/api/plan" && request.method === "GET") {
           const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
           sendJson(response, 200, { plan: currentUser.plan ?? [], catalogNotice: catalog.catalog });
@@ -617,10 +1220,43 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
             }
             const courseIds = [];
             for (const courseId of semester.courseIds) {
-              if (!courses.some((course) => course.id === courseId)) throw new AppError(400, `Unknown course in plan: ${courseId}`);
+              const isDegreeCourse = courses.some((course) => course.id === courseId);
+              const isPrerequisiteOnlyCourse = (catalog.prerequisiteOnlyCourses ?? [])
+                .some((course) => course.id === courseId);
+              if (!isDegreeCourse && !isPrerequisiteOnlyCourse) throw new AppError(400, `Unknown course in plan: ${courseId}`);
               if (!courseIds.includes(courseId)) courseIds.push(courseId);
             }
-            normalized.push({ name: semester.name.trim(), courseIds });
+            const requestedCredits = semester.courseCredits ?? {};
+            if (!requestedCredits || typeof requestedCredits !== "object" || Array.isArray(requestedCredits)) {
+              throw new AppError(400, `Semester ${semester.name} has invalid course credits.`);
+            }
+            const courseCredits = {};
+            for (const [courseId, value] of Object.entries(requestedCredits)) {
+              const course = courses.find((item) => item.id === courseId)
+                ?? (catalog.prerequisiteOnlyCourses ?? []).find((item) => item.id === courseId);
+              const credits = Number(value);
+              if (!courseIds.includes(courseId) || !Number.isFinite(credits) || credits <= 0) {
+                throw new AppError(400, `Invalid planned credits for ${courseId}.`);
+              }
+              if (typeof course.credits === "number" && credits !== course.credits) {
+                throw new AppError(400, `${courseId} must be planned for ${course.credits} credits.`);
+              }
+              if (course.credits && typeof course.credits === "object"
+                  && (credits < course.credits.minimum || credits > course.credits.maximum)) {
+                throw new AppError(400, `${courseId} must be planned between ${course.credits.minimum} and ${course.credits.maximum} credits.`);
+              }
+              courseCredits[courseId] = credits;
+            }
+            for (const courseId of courseIds) {
+              const course = courses.find((item) => item.id === courseId)
+                ?? (catalog.prerequisiteOnlyCourses ?? []).find((item) => item.id === courseId);
+              if (courseCredits[courseId] == null) {
+                if (typeof course.credits === "number") courseCredits[courseId] = course.credits;
+                else if (course.credits && typeof course.credits === "object") courseCredits[courseId] = course.credits.minimum;
+                else throw new AppError(400, `Planned credits are not supplied for ${courseId}.`);
+              }
+            }
+            normalized.push({ name: semester.name.trim(), courseIds, courseCredits });
           }
           await store.mutate((database) => {
             const currentUser = database.users.find((record) => record.id === user.id);
@@ -655,6 +1291,9 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
           if (!Array.isArray(body.courses) || body.courses.length > 100) {
             throw new AppError(400, "Extra coursework must be an array of at most 100 entries.");
           }
+          const creditPoolRequirementIds = new Set(requirements
+            .filter((requirement) => requirement.creditSource === "student_confirmed_extra_coursework")
+            .map((requirement) => requirement.id));
           const normalized = body.courses.map((course) => {
             if (!course || typeof course.title !== "string" || course.title.trim().length === 0 || course.title.length > 120) {
               throw new AppError(400, "Each extra course requires a title of 1–120 characters.");
@@ -663,11 +1302,26 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
             if (!Number.isFinite(credits) || credits <= 0 || credits > 20) {
               throw new AppError(400, "Extra-course credits must be greater than zero and at most 20.");
             }
+            const requirementCredits = course.requirementCredits ?? {};
+            if (!requirementCredits || typeof requirementCredits !== "object" || Array.isArray(requirementCredits)) {
+              throw new AppError(400, "Requirement credit allocations must be an object.");
+            }
+            let allocatedCredits = 0;
+            for (const [requirementId, amount] of Object.entries(requirementCredits)) {
+              if (!creditPoolRequirementIds.has(requirementId) || !Number.isFinite(amount) || amount < 0) {
+                throw new AppError(400, "Requirement credit allocations contain an unsupported requirement or invalid amount.");
+              }
+              allocatedCredits += amount;
+            }
+            if (allocatedCredits > credits) {
+              throw new AppError(400, "Allocated requirement credits cannot exceed the extra course's total credits.");
+            }
             return {
               id: typeof course.id === "string" && course.id.trim() ? course.id.trim().slice(0, 100) : randomUUID(),
               title: course.title.trim(),
               credits,
               creditEligibility: "student_confirmed",
+              requirementCredits,
             };
           });
           await store.mutate((database) => {
@@ -689,7 +1343,7 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
         if (pathname === "/api/conversations" && request.method === "POST") {
           const body = await readBody(request);
           const question = validateQuestion(body.question);
-          const context = { ...dashboardFor(user), completedCourseIds: [...user.completedCourseIds] };
+          const context = assistantContextFor(user);
           const answer = await answerQuestion({ question, context });
           const now = new Date().toISOString();
           const conversation = {
@@ -728,7 +1382,7 @@ export function createApp({ store = createStore(), answerQuestion = createAssist
             const body = await readBody(request);
             const question = validateQuestion(body.question);
             const currentUser = store.read((database) => database.users.find((record) => record.id === user.id));
-            const context = { ...dashboardFor(currentUser), completedCourseIds: [...currentUser.completedCourseIds] };
+            const context = assistantContextFor(currentUser);
             const answer = await answerQuestion({ question, context });
             const userMessage = { id: randomUUID(), role: "user", content: question, createdAt: new Date().toISOString() };
             const assistantMessage = { id: randomUUID(), role: "assistant", content: answer, createdAt: new Date().toISOString() };
