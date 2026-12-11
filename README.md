@@ -4,26 +4,17 @@ A small, local-first senior-project prototype for exploring degree progress and 
 
 ## Run it
 
-1. Install Node.js 20 or newer.
-2. From the repository folder, run `node server.mjs` to start the Node.js application server.
+1. Install Node.js 20.6 or newer.
+2. From the repository folder, run `node --env-file=.env server.mjs` to start the Node.js application server.
 3. Open [http://localhost:3000](http://localhost:3000), create a demo account, and try the course tracker and planner.
 
 The first run creates `data\degreepath.json` with empty accounts and conversations. Keep the server running to use the app. The data file is local and is excluded from Git. Set `PORT` to change the port.
 
 ### Optional AI responses
 
-Without configuration, the app clearly labels responses as **demo planning responses**, generated locally from the current sample progress. To enable AI responses, set `AI_API_KEY` in the server environment and restart. The prototype calls an OpenAI-compatible chat-completions endpoint. Optional settings are `AI_BASE_URL` (defaults to `https://api.openai.com/v1/chat/completions`) and `AI_MODEL` (defaults to `gpt-4o-mini`). Keep the key on the server; it is never sent to the browser.
+The root `.env` file is preconfigured for Gemini's OpenAI-compatible endpoint. Add your key after `AI_API_KEY=` in that file, save it, and start the app with `node --env-file=.env server.mjs`. The `.env` file is ignored by Git, so the key is not included in commits. Do not paste the key into source code or commit it. Without a key, the app labels responses as demo planning responses generated locally. You can change `AI_BASE_URL` and `AI_MODEL` in `.env` for another compatible provider/model.
 
-For a straightforward OpenAI setup, use the default chat-completions URL, `https://api.openai.com/v1/chat/completions`, and model, `gpt-4o-mini`. Model availability and pricing can change, so check that your account has access and review current pricing before using it.
-
-In PowerShell, configure the endpoint, model, and key for the current terminal, then start the server:
-
-```powershell
-$env:AI_BASE_URL = "https://api.openai.com/v1/chat/completions"
-$env:AI_MODEL = "gpt-4o-mini"
-$env:AI_API_KEY = "your-key"
-node server.mjs
-```
+The default Gemini settings are `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` and `gemini-4-hydrogen`; model availability and free-tier limits can change, so check your AI Studio project settings. Keep the key on the server; it is never sent to the browser.
 
 For each AI answer, the server sends the current question plus structured course, prerequisite, requirement, and progress data. It does not send account details, saved messages, raw prerequisite test scores, or the student's prerequisite-only course confirmations. The planner does not use previous messages as AI context, including when continuing a saved conversation.
 

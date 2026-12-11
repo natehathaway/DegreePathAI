@@ -55,6 +55,9 @@
               </div>
             </div>
             <div id="requirements-list" class="requirements-list"></div>
+          </section>
+
+          <section class="panel course-panel">
             <div class="section-heading course-heading">
               <div>
                 <h2>Course tracker</h2>
@@ -69,13 +72,16 @@
               </div>
             </div>
             <div id="extra-course-list" class="courses-list"></div>
-            <form id="extra-course-form" class="question-form">
+            <form id="extra-course-form" class="question-form extra-course-form">
               <label class="form-field">Course title<input id="extra-course-title" maxlength="120" required></label>
               <label class="form-field">Total credits<input id="extra-course-credits" type="number" min="0.5" max="20" step="0.5" required></label>
               <label class="form-field">Credits allocated to General Education<input id="extra-course-ge-credits" type="number" min="0" max="20" step="0.5" value="0" required></label>
               <label class="form-field">Credits allocated to unspecified electives<input id="extra-course-elective-credits" type="number" min="0" max="20" step="0.5" value="0" required></label>
               <button class="button button-primary" type="submit">Add eligible coursework</button>
             </form>
+          </section>
+
+          <section class="panel semester-panel">
             <div class="section-heading course-heading">
               <div>
                 <h2>Upcoming semester plan</h2>

@@ -148,7 +148,7 @@ h2 { margin-bottom: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(310px, .82fr) minmax(0, 1.32fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: start;
   gap: 20px;
 }
@@ -159,14 +159,16 @@ h2 { margin-bottom: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
   background: var(--paper);
   box-shadow: var(--shadow-card);
 }
-.progress-panel, .planner-panel { padding: 24px; }
+.progress-panel, .course-panel, .semester-panel, .planner-panel { padding: 24px; }
+.progress-panel, .semester-panel { grid-column: span 5; }
+.course-panel, .planner-panel { grid-column: span 7; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .section-heading > div { min-width: 0; }
 .section-note { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
-.requirements-list { display: grid; gap: 0; margin-top: 20px; }
-.requirement-category-title { margin: 20px 0 2px; color: var(--ink-soft); font-size: 13px; font-weight: 750; }
-.requirement-category-title:first-child { margin-top: 0; }
+.requirements-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 14px; margin-top: 20px; }
+.requirement-group { min-width: 0; }
+.requirement-category-title { margin: 0 0 2px; color: var(--ink-soft); font-size: 13px; font-weight: 750; }
 .requirement-card { padding: 14px 0 16px; border-bottom: 1px solid var(--line); }
 .requirement-card:first-child { padding-top: 4px; }
 .requirement-card:last-child { padding-bottom: 17px; }
@@ -180,7 +182,9 @@ h2 { margin-bottom: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
 .requirement-details .course-meta { margin-top: 7px; }
 .progress-track { height: 6px; margin-top: 11px; overflow: hidden; border-radius: 99px; background: #e8edf0; }
 .progress-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--green); transform: scaleX(0); transform-origin: left; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
-.course-heading { margin-top: 26px; }
+.course-heading { margin-top: 0; }
+.course-heading + .courses-list { margin-top: 12px; }
+.course-panel > .course-heading:not(:first-child) { margin-top: 26px; }
 .prerequisite-input-panel { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 .prerequisite-input-panel h3, .plan-generator-form h3 { margin: 0 0 7px; font-size: 15px; }
 .prerequisite-score-grid, .planner-input-grid {
@@ -211,9 +215,12 @@ h2 { margin-bottom: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
 .plan-course-list { margin: 0; padding-left: 20px; color: var(--ink-soft); font-size: 12px; line-height: 1.65; }
 .plan-course-list li + li { margin-top: 4px; }
 .plan-warning { color: var(--amber-ink); font-size: 12px; line-height: 1.5; }
-.courses-list { display: grid; gap: 0; margin-top: 12px; }
+.courses-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-content: start; gap: 0 18px; margin-top: 12px; }
 .course-card { min-width: 0; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .course-card:last-child { border-bottom: 0; padding-bottom: 0; }
+.extra-course-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.extra-course-form .form-field { min-width: 0; }
+.extra-course-form > .button { grid-column: 1 / -1; justify-self: start; }
 .course-title-row { align-items: flex-start; justify-content: flex-start; }
 .course-title-row > div { min-width: 0; }
 .course-id {
@@ -348,16 +355,17 @@ h2 { margin-bottom: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
 footer { padding: 0 24px 22px; color: var(--muted); text-align: center; font-size: 11px; }
 
 @media (max-width: 940px) {
-  .workspace { grid-template-columns: minmax(260px, .85fr) minmax(0, 1.15fr); gap: 14px; }
-  .progress-panel, .planner-panel { padding: 19px; }
+  .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .progress-panel, .course-panel, .semester-panel, .planner-panel { grid-column: span 1; padding: 19px; }
   .conversation-layout { grid-template-columns: minmax(128px, .32fr) minmax(0, 1fr); gap: 13px; }
   .auth-panel { gap: 40px; padding-right: 20px; padding-left: 20px; }
 }
 @media (max-width: 760px) {
   main { width: min(100% - 40px, 620px); padding-top: 30px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .progress-panel, .course-panel, .semester-panel, .planner-panel { grid-column: 1 / -1; }
   .page-heading { align-items: flex-start; }
-  .progress-panel, .planner-panel { padding: 22px; }
+  .progress-panel, .course-panel, .semester-panel, .planner-panel { padding: 22px; }
   .auth-panel { min-height: 0; grid-template-columns: 1fr; gap: 27px; padding: 38px 8px 28px; }
   .auth-intro { max-width: 570px; }
   .auth-intro h1 { max-width: 12ch; font-size: clamp(40px, 9vw, 57px); }
@@ -375,11 +383,14 @@ footer { padding: 0 24px 22px; color: var(--muted); text-align: center; font-siz
   .page-description { font-size: 13px; }
   .summary-card { align-self: flex-start; }
   .notice-demo { margin-bottom: 15px; padding: 11px 13px; font-size: 12px; }
-  .progress-panel, .planner-panel { padding: 17px; }
+  .progress-panel, .course-panel, .semester-panel, .planner-panel { padding: 17px; }
   .section-heading { align-items: flex-start; }
   .section-heading h2 { font-size: 18px; }
   .section-note { max-width: 31ch; }
+  .requirements-list { grid-template-columns: minmax(0, 1fr); }
   .prerequisite-score-grid, .planner-input-grid, .prerequisite-course-grid { grid-template-columns: minmax(0, 1fr); }
+  .extra-course-form { grid-template-columns: minmax(0, 1fr); }
+  .extra-course-form > .button { grid-column: auto; }
   .conversation-layout { min-height: 530px; grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .conversation-list { max-height: 118px; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 9px; scrollbar-width: thin; }
   .conversation-item { width: 142px; min-width: 142px; align-self: flex-start; }

@@ -92,8 +92,9 @@ async function loadDashboard() {
       : data.catalog.verificationStatus
   }`;
   renderPrerequisiteInputs(data);
-  requirementsList.replaceChildren(...data.requirementsByCategory.flatMap((group) => {
-    const heading = element("h3", "requirement-category-title", group.category);
+  requirementsList.replaceChildren(...data.requirementsByCategory.map((group) => {
+    const category = element("section", "requirement-group");
+    category.append(element("h3", "requirement-category-title", group.category));
     const cards = group.requirements.map((requirement) => {
       const card = element("div", "requirement-card");
       const top = element("div", "requirement-top");
@@ -150,7 +151,8 @@ async function loadDashboard() {
       }
       return card;
     });
-    return [heading, ...cards];
+    category.append(...cards);
+    return category;
   }));
 
   coursesList.replaceChildren(...data.courses.map((course) => {
